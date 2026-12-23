@@ -669,7 +669,11 @@ export class StyleCompatibilityService {
     return duplicates;
   }
 
+  // Good outfits earn well over 100 raw points. Cutting them all off at 100 made
+  // the best looks tie, so everything above 70 is eased towards 100 instead.
+  // The curve only ever rises, which keeps the search's upper bounds valid.
   private clampScore(score: number): number {
-    return Math.min(100, Math.max(0, Math.round(score)));
+    const eased = score <= 70 ? Math.max(0, score) : 70 + 30 * (1 - Math.exp(-(score - 70) / 60));
+    return Math.round(eased * 100) / 100;
   }
 }

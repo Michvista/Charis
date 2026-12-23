@@ -1,11 +1,40 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
   # Backend (Django)
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: charis_backend
-    command: python manage.py runserver 0.0.0.0:8000
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
+    depends_on: &infra
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ./backend:/app
     ports:
@@ -26,6 +55,7 @@ services:
       context: ./styling-service
       dockerfile: Dockerfile
     command: sh -c "npm run dev:start"
+    depends_on: *infra
     volumes:
       - ./styling-service:/app
       - /app/node_modules
@@ -54,6 +84,7 @@ services:
       - 1.1.1.1
       - 8.8.8.8
     command: sh -c "npm run dev:watch"
+    depends_on: *infra
     environment:
       DJANGO_INTERNAL_URL: http://backend:8000
       STYLING_SERVICE_URL: http://charis_styling:3300
@@ -64,3 +95,6 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       UV_THREADPOOL_SIZE: "128"
       REDIS_URL: ${REDIS_URL}
+
+volumes:
+  postgres_data:

@@ -27,8 +27,9 @@ from .models import PersonPhoto, TryOn, TryOnLayer
 
 logger = logging.getLogger("tryon")
 
-# Worn order: what sits closest to the body is rendered first.
-LAYER_ORDER = ("dress", "bottom", "top", "outerwear", "shoes", "bag", "accessory")
+# Worn order, closest to the body first. Shoes go before outerwear because jackets
+# are what people swap most, and only the layers after a swap are rendered again.
+LAYER_ORDER = ("dress", "bottom", "top", "shoes", "outerwear", "bag", "accessory")
 MAX_LAYERS = 4
 PROVIDER_TTL = timedelta(hours=24)
 # Stop using a 24-hour link a little early so it cannot expire mid-look.

@@ -18,10 +18,9 @@ services:
     plan: free
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    # Free tier has no shell — run migrations before each deploy so tables always
-    # exist. Knowledge ingestion is idempotent and already populated, so it's left
-    # out here (it could hang on Gemini and block the deploy).
-    releaseCommand: sh -c "python manage.py migrate"
+    # The Dockerfile's CMD runs migrations before starting, because the free plan
+    # has no pre-deploy step. Knowledge ingestion stays manual: it calls Gemini and
+    # could block a deploy.
     envVars:
       - key: SECRET_KEY
         sync: false
@@ -47,6 +46,10 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
+      - key: CLOTHSY_API_KEY
+        sync: false # virtual fitting room (Clothsy AI)
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false # e.g. https://your-app.vercel.app
       - key: STYLING_SERVICE_URL
         value: https://charis-styling.onrender.com
       - key: STYLING_SERVICE_INTERNAL_TOKEN

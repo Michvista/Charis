@@ -2,14 +2,22 @@
 
 import { useState, useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
+import { Footer } from '@/components/layout/Footer';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
 import { listTrips, createTrip, createTripEvent, generatePackingList, updateTrip, deleteTrip, updateTripEvent, deleteTripEvent } from '@/api/tripplanner.api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { GarmentImage } from '@/components/ui/GarmentImage';
 import { Calendar01Icon, Location01Icon, PlusSignIcon, SparklesIcon, Cancel01Icon, Luggage01Icon, CheckmarkCircle02Icon, PackageIcon, PencilEdit01Icon, Delete02Icon } from '@hugeicons/core-free-icons';
 import type { Trip, TripEvent } from '@/lib/types';
+
+function dateFromToday(days: number) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toLocaleDateString('en-CA'); // YYYY-MM-DD, in local time
+}
 
 export default function TripsPage() {
   const { session } = useAuth();
@@ -30,8 +38,8 @@ export default function TripsPage() {
   // New Trip State
   const [tripName, setTripName] = useState('');
   const [tripDestination, setTripDestination] = useState('');
-  const [tripStartDate, setTripStartDate] = useState('2026-09-24');
-  const [tripEndDate, setTripEndDate] = useState('2026-10-02');
+  const [tripStartDate, setTripStartDate] = useState(() => dateFromToday(14));
+  const [tripEndDate, setTripEndDate] = useState(() => dateFromToday(21));
   const [tripDesc, setTripDesc] = useState('');
   const [creatingTrip, setCreatingTrip] = useState(false);
 
@@ -46,7 +54,7 @@ export default function TripsPage() {
 
   // New Event State
   const [eventName, setEventName] = useState('');
-  const [eventDate, setEventDate] = useState('2026-09-25');
+  const [eventDate, setEventDate] = useState(() => dateFromToday(15));
   const [eventFormality, setEventFormality] = useState(4);
   const [eventLocation, setEventLocation] = useState('');
   const [eventNotes, setEventNotes] = useState('');
@@ -75,18 +83,18 @@ export default function TripsPage() {
 
   const handleCreateTrip = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!session?.accessToken || !tripName.trim()) return;
+    if (!session?.accessToken || !tripName.trim() || !tripDestination.trim()) return;
 
     setCreatingTrip(true);
     try {
       const newT = await createTrip(session.accessToken, {
         name: tripName.trim(),
-        destination: tripDestination.trim() || 'Paris, France',
+        destination: tripDestination.trim(),
         start_date: tripStartDate,
         end_date: tripEndDate,
-        description: tripDesc.trim() || 'Editorial travel capsule',
+        description: tripDesc.trim(),
       });
-      toastSuccess('Trip Created', `"${tripName}" added to your 2026 travel itinerary.`);
+      toastSuccess('Trip Created', `"${tripName}" added to your trips.`);
       setTrips((prev) => [newT, ...prev]);
       setSelectedTrip(newT);
       setShowTripModal(false);
@@ -129,6 +137,11 @@ export default function TripsPage() {
     } finally {
       setCreatingEvent(false);
     }
+  };
+
+  const openAddEvent = () => {
+    if (selectedTrip) setEventDate(selectedTrip.start_date);
+    setShowEventModal(true);
   };
 
   const openEditTrip = (t: Trip) => {
@@ -377,7 +390,7 @@ export default function TripsPage() {
 
                       <div className="flex gap-3 items-center flex-wrap">
                         <button
-                          onClick={() => setShowEventModal(true)}
+                          onClick={openAddEvent}
                           className="px-4 py-2.5 border border-[#d9c1c0] rounded-lg text-xs font-semibold uppercase tracking-wider text-[#1e1b18] bg-white hover:border-[#380208]"
                         >
                           + Add Event
@@ -446,8 +459,9 @@ export default function TripsPage() {
                                       {assignedItems.map((pi) => (
                                         <div key={pi.id} className="flex items-center gap-2.5 p-2 bg-[#fbf2ed] rounded-xl border border-[#d9c1c0]/40 min-w-0">
                                           <div className="w-10 h-12 rounded-lg overflow-hidden shrink-0 bg-white border border-[#d9c1c0]/40">
-                                            <img
-                                              src={pi.wardrobe_item_image || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=100&q=80'}
+                                            <GarmentImage
+                                              src={pi.wardrobe_item_image}
+                                              width={48}
                                               alt={pi.wardrobe_item_name}
                                               className="w-full h-full object-cover"
                                             />
@@ -508,8 +522,9 @@ export default function TripsPage() {
                         packingItems.map((pi) => (
                           <div key={pi.id} className="flex items-center gap-3 p-2.5 bg-[#fbf2ed] rounded-xl border border-[#d9c1c0]/40">
                             <div className="w-9 h-11 rounded-lg overflow-hidden shrink-0 bg-white border border-[#d9c1c0]/40">
-                              <img
-                                src={pi.wardrobe_item_image || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=100&q=80'}
+                              <GarmentImage
+                                src={pi.wardrobe_item_image}
+                                width={48}
                                 alt={pi.wardrobe_item_name}
                                 className="w-full h-full object-cover"
                               />
@@ -561,7 +576,7 @@ export default function TripsPage() {
                     </div>
                     <div className="flex flex-col gap-1.5">
                       <label className="text-xs font-semibold text-[#544342]">Destination</label>
-                      <input type="text" value={tripDestination} onChange={(e) => setTripDestination(e.target.value)} placeholder="e.g. Paris, France" className="py-2.5 border-b border-[#d9c1c0] bg-transparent text-sm text-[#1e1b18] outline-none focus:border-[#380208]" />
+                      <input type="text" value={tripDestination} onChange={(e) => setTripDestination(e.target.value)} placeholder="e.g. Paris, France" className="py-2.5 border-b border-[#d9c1c0] bg-transparent text-sm text-[#1e1b18] outline-none focus:border-[#380208]" required />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div className="flex flex-col gap-1.5">
@@ -736,13 +751,7 @@ export default function TripsPage() {
             )}
           </AnimatePresence>
 
-          <footer className="flex justify-between items-center pt-6 border-t border-[#d9c1c0]/50">
-            <span className="text-xs text-[#867272]">© 2026 CHARIS EDITORIAL. ALL RIGHTS RESERVED.</span>
-            <nav className="flex gap-4 text-xs text-[#867272]">
-              <a href="#" className="hover:text-[#380208]">Privacy</a>
-              <a href="#" className="hover:text-[#380208]">Terms</a>
-            </nav>
-          </footer>
+          <Footer />
         </motion.div>
       </AppShell>
     </AuthGuard>

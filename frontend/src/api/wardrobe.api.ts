@@ -1,12 +1,8 @@
-import { requestBackend } from './client';
+import { requestAll, requestBackend } from './client';
 import type { WardrobeItem, WearLog } from '../lib/types';
 
 export async function listWardrobeItems(token: string): Promise<WardrobeItem[]> {
-  const res = await requestBackend<any>('/wardrobe/items/', {
-    method: 'GET',
-    token,
-  });
-  return Array.isArray(res) ? res : (res?.results ?? []);
+  return requestAll('/wardrobe/items/', token);
 }
 
 export async function createWardrobeItem(token: string, formData: FormData): Promise<WardrobeItem> {
@@ -48,9 +44,5 @@ export async function logWear(token: string, itemId: string, outfitId?: string):
 }
 
 export async function listWearLogs(token: string): Promise<WearLog[]> {
-  const res = await requestBackend<any>('/wardrobe/wear-logs/', {
-    method: 'GET',
-    token,
-  });
-  return Array.isArray(res) ? res : (res?.results ?? []);
+  return requestAll('/wardrobe/wear-logs/', token);
 }

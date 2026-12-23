@@ -1,12 +1,8 @@
-import { requestBackend } from './client';
+import { requestAll, requestBackend } from './client';
 import type { Friendship, OutfitShare } from '../lib/types';
 
 export async function listSocialFeed(token: string): Promise<OutfitShare[]> {
-  const res = await requestBackend<any>('/social/feed/', {
-    method: 'GET',
-    token,
-  });
-  return Array.isArray(res) ? res : (res?.results ?? []);
+  return requestAll('/social/feed/', token);
 }
 
 export async function createOutfitShare(token: string, data: { outfit_id: string; caption: string; visibility?: 'public' | 'friends' | 'link_only' }): Promise<OutfitShare> {
@@ -48,6 +44,10 @@ export async function voteOutfitShare(token: string, shareId: string, value: 1 |
 }
 export const voteShare = voteOutfitShare;
 
+export async function removeVote(token: string, shareId: string): Promise<void> {
+  await requestBackend(`/social/shares/${shareId}/vote/`, { method: 'DELETE', token });
+}
+
 export async function commentOutfitShare(token: string, shareId: string, text: string): Promise<NonNullable<OutfitShare['comments']>[number]> {
   return requestBackend(`/social/shares/${shareId}/comments/`, {
     method: 'POST',
@@ -76,4 +76,8 @@ export async function listFriendships(token: string): Promise<Friendship[]> {
     console.warn('Friendships API unavailable, returning empty list', err);
     return [];
   }
+}
+
+export async function respondToFriendship(token: string, id: string, answer: 'accept' | 'reject'): Promise<Friendship> {
+  return requestBackend<Friendship>(`/social/friendships/${id}/${answer}/`, { method: 'POST', token });
 }

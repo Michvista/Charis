@@ -3,6 +3,7 @@
 import DragCarousel from '@/components/ui/DragCarousel';
 import { SparklesIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { GarmentImage } from '@/components/ui/GarmentImage';
 
 export type OutfitSnapshot = {
   outfitId: string;
@@ -11,8 +12,6 @@ export type OutfitSnapshot = {
   visualNotes: string;
   items: Array<{ name: string; image_url?: string; category: string }>;
 };
-
-const PLACEHOLDER = 'https://images.unsplash.com/photo-1544441893-675973e31985?w=400&q=80';
 
 export function verdictBadgeClass(v: string) {
   if (v === 'works') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
@@ -43,8 +42,9 @@ export default function OutfitSnapshotCard({ snapshot }: { snapshot: OutfitSnaps
             {items.map((item, idx) => (
               <figure key={idx} className="w-40 shrink-0 snap-start">
                 <div className="aspect-[3/4] rounded-xl overflow-hidden bg-white border border-[#d9c1c0] shadow-sm">
-                  <img
-                    src={item.image_url || PLACEHOLDER}
+                  <GarmentImage
+                    src={item.image_url}
+                    width={200}
                     alt={item.name}
                     className="w-full h-full object-cover"
                     draggable={false}
@@ -59,8 +59,9 @@ export default function OutfitSnapshotCard({ snapshot }: { snapshot: OutfitSnaps
           </DragCarousel>
         ) : (
           <div className="aspect-[4/3] overflow-hidden">
-            <img
-              src={items[0].image_url || PLACEHOLDER}
+            <GarmentImage
+              src={items[0].image_url}
+              width={200}
               alt={items[0].name}
               className="w-full h-full object-cover"
               draggable={false}

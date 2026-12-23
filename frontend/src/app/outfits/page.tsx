@@ -2,38 +2,44 @@
 
 import { useState } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
+import { Footer } from '@/components/layout/Footer';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { GarmentImage } from '@/components/ui/GarmentImage';
 import { Shirt01Icon, Delete02Icon, Cancel01Icon, SparklesIcon, Copy01Icon } from '@hugeicons/core-free-icons';
+import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
 import { useOutfits } from '@/lib/context/OutfitsContext';
 import DragCarousel from '@/components/ui/DragCarousel';
 import { verdictBadgeClass, verdictBadgeLabel } from '@/components/outfits/OutfitSnapshotCard';
-import type { OutfitRecord } from '@/api/outfits.api';
-
-const PLACEHOLDER = 'https://images.unsplash.com/photo-1544441893-675973e31985?w=400&q=80';
+import { shareOutfit, type OutfitRecord } from '@/api/outfits.api';
 
 export default function OutfitsPage() {
   const { toastSuccess, toastError } = useToast();
-  const { outfits, loading, removeOutfit } = useOutfits();
+  const { session } = useAuth();
+  const { outfits, loading, removeOutfit, refresh } = useOutfits();
   const [selectedOutfit, setSelectedOutfit] = useState<OutfitRecord | null>(null);
 
-  const handleDelete = async (outfitId: string) => {
+  const handleDelete = async (id: string) => {
     try {
-      await removeOutfit(outfitId);
-      if (selectedOutfit?.outfit_id === outfitId) setSelectedOutfit(null);
+      await removeOutfit(id);
+      if (selectedOutfit?.id === id) setSelectedOutfit(null);
       toastSuccess('Outfit Removed', 'Removed from your saved outfits archive.');
     } catch (err) {
       toastError('Remove Failed', err instanceof Error ? err.message : 'Could not remove outfit.');
     }
   };
 
-  const handleCopyUrl = (outfitId: string) => {
-    const url = `${window.location.origin}/outfits/${outfitId}`;
-    navigator.clipboard.writeText(url).then(() =>
-      toastSuccess('URL Copied', `Lookbook URL copied: ${url}`)
-    );
+  const handleShare = async (outfit: OutfitRecord) => {
+    if (!session?.accessToken) return;
+    try {
+      await navigator.clipboard.writeText(await shareOutfit(session.accessToken, outfit));
+      if (!outfit.is_public) await refresh();
+      toastSuccess('Share Link Copied', 'Anyone with the link can now see this look.');
+    } catch (err) {
+      toastError('Share Failed', err instanceof Error ? err.message : 'Could not create a link.');
+    }
   };
 
   return (
@@ -88,8 +94,9 @@ export default function OutfitsPage() {
                         {outfit.items.map((item, idx) => (
                           <figure key={idx} className="w-40 shrink-0 snap-start">
                             <div className="aspect-[3/4] rounded-xl overflow-hidden bg-white border border-[#d9c1c0] shadow-sm">
-                              <img
-                                src={item.image_url || PLACEHOLDER}
+                              <GarmentImage
+                                src={item.image_url}
+                                width={200}
                                 alt={item.name}
                                 className="w-full h-full object-cover"
                                 draggable={false}
@@ -104,8 +111,9 @@ export default function OutfitsPage() {
                       </DragCarousel>
                     ) : (
                       <div className="aspect-video overflow-hidden">
-                        <img
-                          src={outfit.items[0].image_url || PLACEHOLDER}
+                        <GarmentImage
+                          src={outfit.items[0].image_url}
+                          width={200}
                           alt={outfit.items[0].name}
                           className="w-full h-full object-cover"
                         />
@@ -133,9 +141,9 @@ export default function OutfitsPage() {
                         {outfit.item_count} pieces · {new Date(outfit.created_at).toLocaleDateString()}
                       </p>
                       <button
-                        onClick={(e) => { e.stopPropagation(); handleCopyUrl(outfit.outfit_id); }}
+                        onClick={(e) => { e.stopPropagation(); handleShare(outfit); }}
                         className="p-1.5 text-[#867272] hover:text-[#380208] transition-colors"
-                        title="Copy lookbook URL"
+                        title="Share this look"
                       >
                         <HugeiconsIcon icon={Copy01Icon} size={14} />
                       </button>
@@ -196,8 +204,9 @@ export default function OutfitsPage() {
                       {selectedOutfit.items.map((item, idx) => (
                         <div key={idx} className="flex items-center gap-3 p-2 bg-[#fbf2ed] rounded-xl border border-[#d9c1c0]/40">
                           <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 bg-[#e9e1dc]">
-                            <img
-                              src={item.image_url || PLACEHOLDER}
+                            <GarmentImage
+                              src={item.image_url}
+                              width={200}
                               alt={item.name}
                               className="w-full h-full object-cover"
                             />
@@ -213,10 +222,10 @@ export default function OutfitsPage() {
 
                   <div className="flex gap-3">
                     <button
-                      onClick={() => handleCopyUrl(selectedOutfit.outfit_id)}
+                      onClick={() => handleShare(selectedOutfit)}
                       className="flex-1 py-3 border border-[#d9c1c0] rounded-xl text-xs font-semibold uppercase tracking-wider text-[#1e1b18] hover:border-[#380208] flex items-center justify-center gap-2"
                     >
-                      <HugeiconsIcon icon={Copy01Icon} size={14} /> Copy URL
+                      <HugeiconsIcon icon={Copy01Icon} size={14} /> Share link
                     </button>
                     <button
                       onClick={() => handleDelete(selectedOutfit.id)}
@@ -230,9 +239,7 @@ export default function OutfitsPage() {
             )}
           </AnimatePresence>
 
-          <footer className="flex justify-between items-center pt-6 border-t border-[#d9c1c0]/50">
-            <span className="text-xs text-[#867272]">© 2026 CHARIS EDITORIAL. ALL RIGHTS RESERVED.</span>
-          </footer>
+          <Footer />
         </motion.div>
       </AppShell>
     </AuthGuard>

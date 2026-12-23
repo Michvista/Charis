@@ -1,10 +1,4 @@
-export type PageId =
-  | 'wardrobe'
-  | 'styling'
-  | 'trips'
-  | 'social'
-  | 'analytics'
-  | 'advisor';
+import type { PublicOutfit } from '../api/outfits.api';
 
 export type UserProfile = {
   id: string;
@@ -105,19 +99,21 @@ export type Trip = {
 export type OutfitShare = {
   id: string;
   user: string;
-  user_email?: string;
+  user_name?: string;
   outfit_id: string;
   caption: string;
   visibility: 'public' | 'friends' | 'link_only';
   shared_at: string;
   vote_count: number;
+  my_vote: 1 | -1 | null;
   comment_count: number;
+  outfit?: PublicOutfit | null;
   vote_breakdown: { upvotes: number; downvotes: number };
   comments: Array<{
     id: string;
     share: string;
     user: string;
-    user_email?: string;
+    user_name?: string;
     text: string;
     created_at: string;
     updated_at: string;
@@ -129,9 +125,9 @@ export type OutfitShare = {
 export type Friendship = {
   id: string;
   requester: string;
-  requester_email?: string;
+  requester_name?: string;
   addressee: string;
-  addressee_email?: string;
+  addressee_name?: string;
   status: 'pending' | 'accepted' | 'rejected';
   accepted_at?: string | null;
   created_at: string;

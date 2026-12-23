@@ -11,10 +11,12 @@ import {
   SparklesIcon,
   Book01Icon,
   TShirtIcon,
+  HangerIcon,
   UserGroupIcon,
   Analytics01Icon,
   PlusSignIcon
 } from '@hugeicons/core-free-icons';
+import { GarmentImage } from '@/components/ui/GarmentImage';
 import { useAuth } from '@/lib/context/AuthContext';
 import { requestBackend } from '@/api/client';
 import type { WardrobeItem } from '@/lib/types';
@@ -170,10 +172,10 @@ body: JSON.stringify({
               list.slice(0, 3).map((item) => ({
                 id: item.id,
                 name: item.name,
-                brand: item.brand || 'Charis Collection',
-                season: (item.seasons && item.seasons[0]?.name) || '2026',
+                brand: item.brand || '',
+                season: item.seasons[0]?.name ?? '',
                 category: item.category,
-                image: item.image_url || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=1080&q=90',
+                image: item.image_url || '',
               }))
             );
           } else {
@@ -209,6 +211,9 @@ body: JSON.stringify({
           <button onClick={() => router.push('/styling')} className="hover:text-[#380208] transition-colors flex items-center gap-1.5">
             <HugeiconsIcon icon={TShirtIcon} size={16} /> Styling
           </button>
+          <button onClick={() => router.push('/fitting-room')} className="hover:text-[#380208] transition-colors flex items-center gap-1.5">
+            <HugeiconsIcon icon={HangerIcon} size={16} /> Fitting Room
+          </button>
           <button onClick={() => router.push('/social')} className="hover:text-[#380208] transition-colors flex items-center gap-1.5">
             <HugeiconsIcon icon={UserGroupIcon} size={16} /> Lookbook
           </button>
@@ -243,27 +248,27 @@ body: JSON.stringify({
           <div className="flex flex-col gap-6">
             <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-[#867272]">
               <span className="w-6 h-px bg-[#d9c1c0]" />
-              Institutional Wardrobe Intelligence
+              Wear what you already own
             </div>
             <h1 className="serif text-5xl md:text-7xl font-bold leading-[1.08] text-[#1e1b18] tracking-tight">
               Your Wardrobe,<br />Curated.
             </h1>
             <p className="text-base md:text-lg leading-relaxed text-[#544342] max-w-lg">
-              Discover new combinations, manage your personal collection,
-              and elevate your aesthetic narrative with AI-powered editorial insights.
+              Charis builds outfits from clothes you have, shows them on you,
+              and tells you when that new jacket isn&apos;t worth buying.
             </p>
             <div className="flex gap-4 pt-2 flex-wrap">
               <button
                 className="px-8 py-4 bg-[#380208] text-white rounded-lg font-semibold text-sm transition-all hover:-translate-y-0.5 shadow-lg shadow-[#380208]/25"
-                onClick={() => router.push('/styling')}
+                onClick={() => router.push('/fitting-room')}
               >
-                Plan Today's Look
+                Try an outfit on
               </button>
               <button
                 className="px-8 py-4 border border-[#867272]/40 text-[#1e1b18] rounded-lg font-medium text-sm transition-all hover:border-[#380208] hover:-translate-y-0.5 bg-transparent"
-                onClick={() => router.push('/wardrobe')}
+                onClick={() => router.push('/styling')}
               >
-                Explore Collection
+                Plan today&apos;s look
               </button>
             </div>
           </div>
@@ -348,8 +353,9 @@ body: JSON.stringify({
                   onClick={() => router.push('/wardrobe')}
                 >
                   <div className="relative rounded-xl overflow-hidden aspect-[3/4] bg-[#f5ece7] shadow-md transition-all duration-300 group-hover:-translate-y-1.5 group-hover:shadow-xl">
-                    <img
+                    <GarmentImage
                       src={item.image}
+                      width={400}
                       alt={item.name}
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
@@ -362,7 +368,7 @@ body: JSON.stringify({
                       {item.name}
                     </h3>
                     <p className="text-xs text-[#544342]">
-                      {item.brand} • {item.season}
+                      {[item.brand, item.season].filter(Boolean).join(' • ')}
                     </p>
                   </div>
                 </motion.div>
@@ -379,7 +385,7 @@ body: JSON.stringify({
             <span className="serif font-bold text-sm text-[#380208]">CHARIS</span>
             <span>— The Wardrobe Operating System</span>
           </div>
-          <p>© 2026 Charis Editorial. All rights reserved.</p>
+          <p>© 2026 Charis · <a href="/privacy" className="hover:text-[#380208]">Privacy</a></p>
         </div>
       </footer>
     </div>

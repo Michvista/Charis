@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
+import { Footer } from '@/components/layout/Footer';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
@@ -158,7 +159,7 @@ export default function SettingsPage() {
                   type="url"
                   value={avatarUrl}
                   onChange={(e) => setAvatarUrl(e.target.value)}
-                  placeholder="https://images.unsplash.com/..."
+                  placeholder="https://..."
                   className="py-2.5 px-3 border border-[#d9c1c0] rounded-xl bg-transparent text-sm text-[#1e1b18] outline-none focus:border-[#380208]"
                 />
               </div>
@@ -176,13 +177,7 @@ export default function SettingsPage() {
             </div>
           </form>
 
-          <footer className="flex justify-between items-center pt-6 border-t border-[#d9c1c0]/50">
-            <span className="text-xs text-[#867272]">© 2026 CHARIS EDITORIAL. ALL RIGHTS RESERVED.</span>
-            <nav className="flex gap-4 text-xs text-[#867272]">
-              <a href="#" className="hover:text-[#380208]">Privacy</a>
-              <a href="#" className="hover:text-[#380208]">Terms</a>
-            </nav>
-          </footer>
+          <Footer />
         </motion.div>
       </AppShell>
     </AuthGuard>

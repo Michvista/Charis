@@ -50,6 +50,10 @@ function friendlyMessage(status: number, message: string, payload: unknown): str
     }
     return message;
   }
+  // Errors with a code were written for people to read, so show them as they are.
+  if (typeof payload === 'object' && payload !== null && 'code' in payload && 'detail' in payload) {
+    return message;
+  }
   if (status === 403) {
     return "You don't have permission to do that.";
   }
@@ -57,7 +61,7 @@ function friendlyMessage(status: number, message: string, payload: unknown): str
     return "We couldn't find what you were looking for.";
   }
   if (status === 429) {
-    return "Too many requests — please try again in a moment.";
+    return "Too many requests. Please try again in a moment.";
   }
   if (status >= 500) {
     return "Something went wrong on our end. Please try again.";
@@ -103,54 +107,108 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
-export async function requestBackend<T>(path: string, options: FetchOptions = {}) {
-  const headers = new Headers(options.headers);
-  if (options.token) {
-    headers.set('Authorization', `Bearer ${options.token}`);
+/** Seconds since the epoch when a JWT stops working, or 0 if it can't be read. */
+function expiresAt(token: string): number {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return Number(JSON.parse(atob(payload)).exp) || 0;
+  } catch {
+    return 0;
   }
+}
+
+async function refreshAccessToken(rejected: string): Promise<string | null> {
+  const current = window.localStorage.getItem(TOKEN_KEY);
+  // Another request or tab may have renewed it while we waited our turn.
+  if (current && current !== rejected) return current;
+
+  const refresh = window.localStorage.getItem(REFRESH_KEY);
+  if (!refresh) return null;
+
+  const response = await fetch(makeUrl(BACKEND_URL, '/auth/token/refresh/'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh }),
+  });
+  // Only a rejected refresh token ends the session. A sleeping or failing
+  // server should not sign anyone out.
+  if (response.status === 401) return null;
+  if (!response.ok) throw new ApiError('Something went wrong on our end. Please try again.', response.status);
+
+  const tokens: { access: string; refresh?: string } = await response.json();
+  window.localStorage.setItem(TOKEN_KEY, tokens.access);
+  if (tokens.refresh) window.localStorage.setItem(REFRESH_KEY, tokens.refresh);
+  return tokens.access;
+}
+
+let refreshing: Promise<string | null> | null = null;
+
+// Refresh tokens work once, so requests in this tab share one renewal and the
+// lock keeps other tabs from spending the same token.
+function renewSession(rejected: string): Promise<string | null> {
+  if (!refreshing) {
+    const run = () => refreshAccessToken(rejected);
+    const renewal = async () => (navigator.locks ? navigator.locks.request('charis.refresh', run) : run());
+    refreshing = renewal().finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+async function request<T>(base: string, path: string, options: FetchOptions): Promise<T> {
+  const { token, body: rawBody, ...init } = options;
+  const headers = new Headers(init.headers);
 
   let body: BodyInit | undefined;
-  if (options.body instanceof FormData) {
-    body = options.body;
-  } else if (typeof options.body === 'string') {
-    body = options.body;
-    headers.set('Content-Type', 'application/json');
-  } else if (options.body && typeof options.body === 'object') {
-    body = JSON.stringify(options.body);
+  if (rawBody instanceof FormData) {
+    body = rawBody;
+  } else if (rawBody) {
+    body = typeof rawBody === 'string' ? rawBody : JSON.stringify(rawBody);
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(makeUrl(BACKEND_URL, path), {
-    ...options,
-    headers,
-    body,
-  });
+  const send = (accessToken?: string | null) => {
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    return fetch(makeUrl(base, path), { ...init, headers, body });
+  };
+
+  if (!token || IS_SERVER) return parseResponse<T>(await send(token));
+
+  // Pages hold the token they started with. The stored one may be newer.
+  let accessToken = window.localStorage.getItem(TOKEN_KEY) ?? token;
+  if (expiresAt(accessToken) < Date.now() / 1000 + 30) {
+    accessToken = (await renewSession(accessToken)) ?? accessToken;
+  }
+
+  let response = await send(accessToken);
+  if (response.status === 401) {
+    const renewed = await renewSession(accessToken);
+    if (renewed && renewed !== accessToken) response = await send(renewed);
+  }
   return parseResponse<T>(response);
 }
 
-export async function requestStyling<T>(path: string, options: FetchOptions = {}) {
-  const headers = new Headers(options.headers);
-  if (options.token) {
-    headers.set('Authorization', `Bearer ${options.token}`);
-  }
+export function requestBackend<T>(path: string, options: FetchOptions = {}) {
+  return request<T>(BACKEND_URL, path, options);
+}
 
-  let body: BodyInit | undefined;
-  if (options.body instanceof FormData) {
-    body = options.body;
-  } else if (typeof options.body === 'string') {
-    body = options.body;
-    headers.set('Content-Type', 'application/json');
-  } else if (options.body && typeof options.body === 'object') {
-    body = JSON.stringify(options.body);
-    headers.set('Content-Type', 'application/json');
-  }
+export function requestStyling<T>(path: string, options: FetchOptions = {}) {
+  return request<T>(STYLING_URL, path, options);
+}
 
-  const response = await fetch(makeUrl(STYLING_URL, path), {
-    ...options,
-    headers,
-    body,
-  });
-  return parseResponse<T>(response);
+/** Read every page of a paginated list, or a plain list as it is. */
+export async function requestAll<T>(path: string, token: string): Promise<T[]> {
+  const results: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const res = await requestBackend<T[] | { results?: T[]; next?: string | null }>(
+      `${path}?page_size=100&page=${page}`,
+      { token },
+    );
+    if (Array.isArray(res)) return res;
+    results.push(...(res?.results ?? []));
+    if (!res?.next) return results;
+  }
 }
 
 export function getStoredSession() {

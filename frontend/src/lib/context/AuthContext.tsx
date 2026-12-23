@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { logout as revokeSession } from '@/api/auth.api';
 import type { AuthSession } from '../types';
 
 const TOKEN_KEY = 'charis.access_token';
@@ -34,8 +35,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   function setSession(s: AuthSession | null) {
     if (s) {
-      localStorage.setItem(TOKEN_KEY, s.accessToken);
-      localStorage.setItem(REFRESH_KEY, s.refreshToken);
+      // Same account: keep the stored tokens, which may have been renewed since.
+      const sameUser = session?.user.id === s.user.id && localStorage.getItem(TOKEN_KEY);
+      if (!sameUser) {
+        localStorage.setItem(TOKEN_KEY, s.accessToken);
+        localStorage.setItem(REFRESH_KEY, s.refreshToken);
+      }
       localStorage.setItem(USER_KEY, JSON.stringify(s.user));
     } else {
       localStorage.removeItem(TOKEN_KEY);
@@ -46,6 +51,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
+    // Read from storage: tokens are renewed there while the app is open.
+    const access = localStorage.getItem(TOKEN_KEY);
+    const refresh = localStorage.getItem(REFRESH_KEY);
+    if (access && refresh) void revokeSession(access, refresh);
     setSession(null);
   }
 

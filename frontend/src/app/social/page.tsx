@@ -2,15 +2,16 @@
 
 import { useState, useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
+import { Footer } from '@/components/layout/Footer';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
-import { listSocialFeed, createOutfitShare, updateOutfitShare, deleteOutfitShare, addComment, voteShare, createFriendship, listFriendships } from '@/api/social.api';
+import { listSocialFeed, createOutfitShare, updateOutfitShare, deleteOutfitShare, addComment, voteShare, removeVote, respondToFriendship, createFriendship, listFriendships } from '@/api/social.api';
 import { fetchProfile } from '@/api/auth.api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { FavouriteIcon, Comment01Icon, Bookmark01Icon, PlusSignIcon, SentIcon, UserAdd01Icon, Search01Icon, Cancel01Icon, Loading01Icon, PencilEdit01Icon, Delete02Icon } from '@hugeicons/core-free-icons';
-import type { OutfitShare, UserProfile } from '@/lib/types';
+import { FavouriteIcon, Comment01Icon, PlusSignIcon, SentIcon, UserAdd01Icon, Search01Icon, Cancel01Icon, Loading01Icon, PencilEdit01Icon, Delete02Icon } from '@hugeicons/core-free-icons';
+import type { Friendship, OutfitShare, UserProfile } from '@/lib/types';
 import { useOutfits } from '@/lib/context/OutfitsContext';
 import OutfitSnapshotCard from '@/components/outfits/OutfitSnapshotCard';
 
@@ -49,19 +50,10 @@ export default function SocialPage() {
 
   // Profile tab: search
   const [profileSearch, setProfileSearch] = useState('');
-  const [friendships, setFriendships] = useState<any[]>([]);
+  const [friendships, setFriendships] = useState<Friendship[]>([]);
   const [requestedFriends, setRequestedFriends] = useState<Set<string>>(new Set());
   const [expandedSearchPost, setExpandedSearchPost] = useState<string | null>(null);
-  const [viewingUser, setViewingUser] = useState<{ userId: string; userEmail: string } | null>(null);
-
-  useEffect(() => {
-    loadData();
-  }, [session]);
-
-  const formatUserHandle = (email?: string) => {
-    if (!email) return 'CURATOR';
-    return email.split('@')[0].split('+')[0].toUpperCase();
-  };
+  const [viewingUser, setViewingUser] = useState<{ userId: string; userName: string } | null>(null);
 
   const loadData = async () => {
     if (!session?.accessToken) return;
@@ -73,6 +65,7 @@ export default function SocialPage() {
         listFriendships(session.accessToken).catch(() => []),
       ]);
       setShares(feedData);
+      setLikedPosts(new Set(feedData.filter((share) => share.my_vote === 1).map((share) => share.id)));
       if (userProf) setProfile(userProf as UserProfile);
       setFriendships(friendData);
       // Seed the "already followed" set from existing friendships so the UI
@@ -136,7 +129,7 @@ export default function SocialPage() {
         s.id === shareId
           ? {
               ...s,
-              vote_count: Math.max(0, (s.vote_count || 0) + delta),
+              vote_count: (s.vote_count || 0) + delta,
               vote_breakdown: {
                 upvotes: Math.max(0, (s.vote_breakdown?.upvotes || 0) + delta),
                 downvotes: s.vote_breakdown?.downvotes || 0,
@@ -148,7 +141,7 @@ export default function SocialPage() {
 
     setVotingPosts((prev) => new Set([...prev, shareId]));
     try {
-      await voteShare(session.accessToken, shareId, delta);
+      await (targetLiked ? voteShare(session.accessToken, shareId, 1) : removeVote(session.accessToken, shareId));
       toastSuccess(targetLiked ? 'Liked Post' : 'Unliked Post', targetLiked ? 'Upvote added to look.' : 'Removed your upvote.');
     } catch (err) {
       // Revert on failure
@@ -163,7 +156,7 @@ export default function SocialPage() {
           s.id === shareId
             ? {
                 ...s,
-                vote_count: Math.max(0, (s.vote_count || 0) - delta),
+                vote_count: (s.vote_count || 0) - delta,
                 vote_breakdown: {
                   upvotes: Math.max(0, (s.vote_breakdown?.upvotes || 0) - delta),
                   downvotes: s.vote_breakdown?.downvotes || 0,
@@ -254,7 +247,7 @@ export default function SocialPage() {
       const friendship = await createFriendship(session.accessToken, userId);
       setRequestedFriends((prev) => new Set([...prev, userId]));
       setFriendships((prev) => [...prev.filter((f: any) => f?.id !== (friendship as any)?.id), friendship]);
-      toastSuccess('Friend Request Sent', `Connected with ${name}.`);
+      toastSuccess('Friend Request Sent', `${name} can accept it from their profile.`);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not connect.';
       // The backend rejects duplicate requests — treat that as "already connected".
@@ -267,10 +260,26 @@ export default function SocialPage() {
     }
   };
 
+  const handleFriendResponse = async (request: Friendship, answer: 'accept' | 'reject') => {
+    if (!session?.accessToken) return;
+    try {
+      const updated = await respondToFriendship(session.accessToken, request.id, answer);
+      setFriendships((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      toastSuccess(answer === 'accept' ? 'Connected' : 'Request Declined', request.requester_name ?? '');
+    } catch (err) {
+      toastError('Something Went Wrong', err instanceof Error ? err.message : 'Please try again.');
+    }
+  };
+
+  const incomingRequests = friendships.filter(
+    (f) => f.status === 'pending' && f.addressee === session?.user?.id
+  );
+  const connections = friendships.filter((f) => f.status === 'accepted');
+
   // Unique poster users from feed (for discovery sidebar)
   const feedUsers = Array.from(
     new Map(
-      shares.map((s) => [s.user, { userId: s.user || '', userEmail: s.user_email || '' }])
+      shares.map((s) => [s.user, { userId: s.user || '', userName: s.user_name || '' }])
     ).values()
   ).filter((u) => u.userId && u.userId !== session?.user?.id);
 
@@ -279,7 +288,7 @@ export default function SocialPage() {
     ? shares.filter(
         (s) =>
           s.caption?.toLowerCase().includes(profileSearch.toLowerCase()) ||
-          s.user_email?.toLowerCase().includes(profileSearch.toLowerCase())
+          s.user_name?.toLowerCase().includes(profileSearch.toLowerCase())
       )
     : shares;
 
@@ -377,7 +386,6 @@ export default function SocialPage() {
                         >
                           <option value="public">Public</option>
                           <option value="friends">Friends Only</option>
-                          <option value="link_only">Link Only</option>
                         </select>
                         <button
                           type="submit"
@@ -417,11 +425,11 @@ export default function SocialPage() {
                         <div className="flex justify-between items-center">
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-full bg-[#f5ece7] border border-[#d9c1c0] grid place-items-center font-bold text-[#380208] text-sm">
-                              {(share.user_email?.[0] || 'C').toUpperCase()}
+                              {(share.user_name?.[0] || 'C').toUpperCase()}
                             </div>
                             <div>
                               <p className="text-xs font-bold text-[#1e1b18]">
-                                {formatUserHandle(share.user_email)}
+                                {share.user_name}
                               </p>
                               <p className="text-[10px] text-[#867272]">
                                 {new Date(share.shared_at || share.created_at).toLocaleDateString()}
@@ -430,7 +438,7 @@ export default function SocialPage() {
                           </div>
                           {share.user !== session?.user?.id ? (
                             <button
-                              onClick={() => handleSendFriendRequest(share.user || '', share.user_email || 'Curator')}
+                              onClick={() => handleSendFriendRequest(share.user || '', share.user_name || 'Curator')}
                               className={`text-xs font-semibold flex items-center gap-1 transition-colors ${
                                 requestedFriends.has(share.user || '')
                                   ? 'text-emerald-700'
@@ -462,14 +470,14 @@ export default function SocialPage() {
 
                         <p className="text-sm leading-relaxed text-[#1e1b18]">{share.caption}</p>
 
-                        {(share as any).outfit && (
+                        {share.outfit && (
                           <OutfitSnapshotCard
                             snapshot={{
-                              outfitId: (share as any).outfit.outfit_id,
-                              score: (share as any).outfit.score,
-                              verdict: (share as any).outfit.verdict,
-                              visualNotes: (share as any).outfit.visual_notes,
-                              items: (share as any).outfit.items || [],
+                              outfitId: share.outfit.outfit_id,
+                              score: share.outfit.score,
+                              verdict: share.outfit.verdict,
+                              visualNotes: share.outfit.visual_notes,
+                              items: share.outfit.items || [],
                             }}
                           />
                         )}
@@ -495,12 +503,6 @@ export default function SocialPage() {
                               <span>{share.comment_count ?? 0} Reflections</span>
                             </button>
                           </div>
-                          <button
-                            onClick={() => toastSuccess('Bookmarked', 'Added to saved lookbook inspiration.')}
-                            className="text-[#867272] hover:text-[#380208]"
-                          >
-                            <HugeiconsIcon icon={Bookmark01Icon} size={16} />
-                          </button>
                         </div>
 
                         {/* Comments Section */}
@@ -508,7 +510,7 @@ export default function SocialPage() {
                           <div className="flex flex-col gap-3 pt-2 border-t border-[#d9c1c0]/30">
                             {share.comments?.map((c) => (
                               <div key={c.id} className="bg-[#fbf2ed] p-3 rounded-lg text-xs flex flex-col gap-1">
-                                <span className="font-bold text-[#380208]">{c.user_email || 'Community Member'}</span>
+                                <span className="font-bold text-[#380208]">{c.user_name || 'Community Member'}</span>
                                 <p className="text-[#1e1b18]">{c.text}</p>
                               </div>
                             ))}
@@ -552,14 +554,14 @@ export default function SocialPage() {
                     feedUsers.slice(0, 5).map((u) => (
                       <div key={u.userId} className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-[#f5ece7] border border-[#d9c1c0] grid place-items-center font-bold text-[#380208] text-sm shrink-0">
-                          {(u.userEmail?.[0] || 'C').toUpperCase()}
+                          {(u.userName?.[0] || 'C').toUpperCase()}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold tracking-wider text-[#1e1b18] truncate">{u.userEmail?.split('@')[0]?.toUpperCase()}</p>
-                          <p className="text-[10px] text-[#867272]">@{u.userEmail?.split('@')[0]}</p>
+                          <p className="text-xs font-bold tracking-wider text-[#1e1b18] truncate">{u.userName}</p>
+                          <p className="text-[10px] text-[#867272]">{shares.filter((s) => s.user === u.userId).length} posts</p>
                         </div>
                         <button
-                          onClick={() => handleSendFriendRequest(u.userId, u.userEmail)}
+                          onClick={() => handleSendFriendRequest(u.userId, u.userName)}
                           className={`px-3 py-1 rounded-full border text-[11px] font-semibold transition-all ${
                             requestedFriends.has(u.userId)
                               ? 'border-emerald-400 text-emerald-700 bg-emerald-50'
@@ -577,6 +579,29 @@ export default function SocialPage() {
           ) : (
             /* My Profile Tab */
             <div className="max-w-2xl mx-auto w-full flex flex-col gap-6">
+              {incomingRequests.length > 0 && (
+                <div className="bg-white rounded-2xl p-6 border border-[#d9c1c0] shadow-sm flex flex-col gap-3">
+                  <h3 className="serif text-xl font-bold text-[#1e1b18]">Requests to connect</h3>
+                  {incomingRequests.map((request) => (
+                    <div key={request.id} className="flex items-center gap-3">
+                      <span className="flex-1 text-sm font-semibold text-[#1e1b18] truncate">{request.requester_name}</span>
+                      <button
+                        onClick={() => handleFriendResponse(request, 'accept')}
+                        className="px-4 py-2 bg-[#380208] text-white rounded-lg text-xs font-semibold hover:bg-[#54161b]"
+                      >
+                        Accept
+                      </button>
+                      <button
+                        onClick={() => handleFriendResponse(request, 'reject')}
+                        className="px-4 py-2 border border-[#d9c1c0] rounded-lg text-xs font-semibold hover:border-[#380208]"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="bg-white rounded-2xl p-8 border border-[#d9c1c0] shadow-md flex flex-col gap-6">
                 <div className="flex items-center gap-6">
                   <div className="w-20 h-20 rounded-full overflow-hidden bg-[#f5ece7] border-2 border-[#380208] shrink-0 grid place-items-center text-2xl font-bold text-[#380208]">
@@ -590,7 +615,7 @@ export default function SocialPage() {
                     <h2 className="serif text-2xl font-bold text-[#1e1b18]">{session?.user?.username || 'Curator'}</h2>
                     <p className="text-xs text-[#867272]">{session?.user?.email}</p>
                     <p className="text-xs text-[#544342] mt-2 leading-relaxed">
-                      {profile?.bio || 'Curating a wardrobe OS with editorial precision in 2026.'}
+                      {profile?.bio || 'No bio yet. Add one in Settings.'}
                     </p>
                   </div>
                 </div>
@@ -601,7 +626,7 @@ export default function SocialPage() {
                     <span className="block text-[10px] uppercase tracking-wider text-[#867272]">My Posts</span>
                   </div>
                   <div>
-                    <span className="serif text-2xl font-bold text-[#1e1b18]">{friendships.length}</span>
+                    <span className="serif text-2xl font-bold text-[#1e1b18]">{connections.length}</span>
                     <span className="block text-[10px] uppercase tracking-wider text-[#867272]">Connections</span>
                   </div>
                   <div>
@@ -644,19 +669,19 @@ export default function SocialPage() {
                             <div className="flex items-start justify-between gap-3" onClick={() => setExpandedSearchPost(isExpanded ? null : s.id)}>
                               <div className="flex items-center gap-2">
                                 <button
-                                  onClick={(e) => { e.stopPropagation(); setViewingUser({ userId: s.user || '', userEmail: s.user_email || '' }); }}
+                                  onClick={(e) => { e.stopPropagation(); setViewingUser({ userId: s.user || '', userName: s.user_name || '' }); }}
                                   className="w-8 h-8 rounded-full bg-[#380208]/10 text-[#380208] font-bold text-sm grid place-items-center hover:ring-2 hover:ring-[#380208]/30 shrink-0"
                                 >
-                                  {(s.user_email?.[0] || 'C').toUpperCase()}
+                                  {(s.user_name?.[0] || 'C').toUpperCase()}
                                 </button>
                                 <div>
-                                  <p className="text-xs font-bold text-[#380208]">{s.user_email?.split('@')[0]?.toUpperCase()}</p>
+                                  <p className="text-xs font-bold text-[#380208]">{s.user_name}</p>
                                   <p className="text-xs text-[#1e1b18] line-clamp-2">{s.caption}</p>
                                 </div>
                               </div>
                               {!isOwnPost && (
                                 <button
-                                  onClick={(e) => { e.stopPropagation(); handleSendFriendRequest(s.user || '', s.user_email || ''); }}
+                                  onClick={(e) => { e.stopPropagation(); handleSendFriendRequest(s.user || '', s.user_name || ''); }}
                                   className="px-2 py-1 rounded-full border border-[#d9c1c0] text-[10px] font-semibold hover:border-[#380208] hover:bg-[#380208] hover:text-white transition-all shrink-0"
                                 >
                                   {requestedFriends.has(s.user || '') ? '\u2713' : '+ Follow'}
@@ -702,13 +727,7 @@ export default function SocialPage() {
             </div>
           )}
 
-          <footer className="flex justify-between items-center pt-6 border-t border-[#d9c1c0]/50">
-            <span className="text-xs text-[#867272]">© 2026 CHARIS EDITORIAL. ALL RIGHTS RESERVED.</span>
-            <nav className="flex gap-4 text-xs text-[#867272]">
-              <a href="#" className="hover:text-[#380208]">Privacy</a>
-              <a href="#" className="hover:text-[#380208]">Terms</a>
-            </nav>
-          </footer>
+          <Footer />
         </motion.div>
 
         {/* Mini User Profile Modal */}
@@ -725,11 +744,10 @@ export default function SocialPage() {
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-3">
                     <div className="w-14 h-14 rounded-full bg-[#f5ece7] border-2 border-[#380208] grid place-items-center text-xl font-bold text-[#380208]">
-                      {(viewingUser.userEmail?.[0] || 'C').toUpperCase()}
+                      {(viewingUser.userName?.[0] || 'C').toUpperCase()}
                     </div>
                     <div>
-                      <p className="font-bold text-[#1e1b18]">{viewingUser.userEmail?.split('@')[0]}</p>
-                      <p className="text-xs text-[#867272]">{viewingUser.userEmail}</p>
+                      <p className="font-bold text-[#1e1b18]">{viewingUser.userName}</p>
                     </div>
                   </div>
                   <button onClick={() => setViewingUser(null)} className="text-[#867272] hover:text-[#380208]"><HugeiconsIcon icon={Cancel01Icon} size={18} /></button>
@@ -740,8 +758,8 @@ export default function SocialPage() {
                     <span className="text-[10px] uppercase tracking-wider text-[#867272]">Posts</span>
                   </div>
                   <div>
-                    <span className="serif text-xl font-bold text-[#1e1b18] block">{friendships.filter(f => f.requester === viewingUser.userId || f.addressee === viewingUser.userId).length}</span>
-                    <span className="text-[10px] uppercase tracking-wider text-[#867272]">Connections</span>
+                    <span className="serif text-xl font-bold text-[#1e1b18] block">{connections.some((f) => f.requester === viewingUser.userId || f.addressee === viewingUser.userId) ? 'Yes' : 'No'}</span>
+                    <span className="text-[10px] uppercase tracking-wider text-[#867272]">Connected</span>
                   </div>
                   <div>
                     <span className="serif text-xl font-bold text-[#380208] block">{shares.filter(s => s.user === viewingUser.userId).reduce((sum, s) => sum + (s.vote_breakdown?.upvotes || 0), 0)}</span>
@@ -749,7 +767,7 @@ export default function SocialPage() {
                   </div>
                 </div>
                 <button
-                  onClick={() => { handleSendFriendRequest(viewingUser.userId, viewingUser.userEmail); }}
+                  onClick={() => { handleSendFriendRequest(viewingUser.userId, viewingUser.userName); }}
                   className={`w-full py-3 rounded-xl text-xs font-semibold uppercase tracking-wider transition-all ${
                     requestedFriends.has(viewingUser.userId)
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'

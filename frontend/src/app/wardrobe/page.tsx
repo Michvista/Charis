@@ -2,14 +2,18 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
+import { Footer } from '@/components/layout/Footer';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
 import { listWardrobeItems, createWardrobeItem, deleteWardrobeItem, logWear, updateWardrobeItem } from '@/api/wardrobe.api';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { PlusSignIcon, Cancel01Icon, Delete02Icon, TShirtIcon, Upload01Icon, PencilEdit01Icon, FloppyDiskIcon } from '@hugeicons/core-free-icons';
+import { GarmentImage } from '@/components/ui/GarmentImage';
+import { PlusSignIcon, Cancel01Icon, Delete02Icon, TShirtIcon, Upload01Icon, PencilEdit01Icon, FloppyDiskIcon, UserIcon } from '@hugeicons/core-free-icons';
 import type { WardrobeItem } from '@/lib/types';
+import { fittingRoomLink } from '@/lib/fitting-room';
 import { CATEGORY_FILTERS, ITEM_CATEGORIES } from '@/lib/constants';
 
 function WearDots({ count }: { count: number }) {
@@ -44,7 +48,7 @@ export default function WardrobePage() {
   const [newItemBrand, setNewItemBrand] = useState('');
   const [newItemColor, setNewItemColor] = useState('black');
   const [newItemFormality, setNewItemFormality] = useState(3);
-  const [newItemPrice, setNewItemPrice] = useState('150.00');
+  const [newItemPrice, setNewItemPrice] = useState('');
   const [newItemImageUrl, setNewItemImageUrl] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string>('');
@@ -94,7 +98,7 @@ export default function WardrobePage() {
     fetchItems();
   }, [session]);
 
-  const DEFAULT_DRAFT = { name: '', category: 'top', brand: '', color: 'black', formality: 3, price: '150.00' };
+  const DEFAULT_DRAFT = { name: '', category: 'top', brand: '', color: 'black', formality: 3, price: '' };
 
   const loadDraftIntoForm = (idx: number) => {
     const d = drafts[idx] ?? DEFAULT_DRAFT;
@@ -106,18 +110,29 @@ export default function WardrobePage() {
     setNewItemPrice(d.price);
   };
 
+  const currentDraft = () => ({
+    name: newItemName.trim(),
+    category: newItemCategory,
+    brand: newItemBrand.trim(),
+    color: newItemColor.trim(),
+    formality: newItemFormality,
+    price: newItemPrice.trim(),
+  });
+
   const saveCurrentDraft = () => {
-    setDrafts((prev) => ({
-      ...prev,
-      [activeFileIndex]: {
-        name: newItemName.trim(),
-        category: newItemCategory,
-        brand: newItemBrand,
-        color: newItemColor,
-        formality: newItemFormality,
-        price: newItemPrice,
-      },
-    }));
+    setDrafts((prev) => ({ ...prev, [activeFileIndex]: currentDraft() }));
+  };
+
+  // Brand and price are left out when blank: a made-up price would skew cost per wear.
+  const itemForm = (draft: ReturnType<typeof currentDraft>) => {
+    const formData = new FormData();
+    formData.append('name', draft.name);
+    formData.append('category', draft.category);
+    formData.append('formality_level', String(draft.formality));
+    if (draft.color) formData.append('primary_color', draft.color);
+    if (draft.brand) formData.append('brand', draft.brand);
+    if (draft.price) formData.append('purchase_price', draft.price);
+    return formData;
   };
 
   const handleFilesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -171,32 +186,24 @@ export default function WardrobePage() {
         closeAddModal();
         return;
       }
+      // State set by saveCurrentDraft() is not readable until the next render.
+      const allDrafts = { ...drafts, [activeFileIndex]: currentDraft() };
       saveCurrentDraft();
       setSubmitting(true);
       let added = 0;
       try {
         for (const idx of queue) {
-          const draft = drafts[idx] ?? DEFAULT_DRAFT;
-          const name =
-            draft.name.trim() ||
-            newItemName.trim() ||
-            (pendingFiles[idx]?.name || '').replace(/\.[^.]+$/, '').trim() ||
-            'Untitled Item';
-          const formData = new FormData();
-          formData.append('name', name);
-          formData.append('category', draft.category || newItemCategory);
-          formData.append('brand', draft.brand.trim() || newItemBrand.trim() || 'Charis Collection');
-          formData.append('primary_color', draft.color || newItemColor);
-          formData.append('formality_level', String(draft.formality || newItemFormality));
-          formData.append('purchase_price', draft.price || newItemPrice);
-          formData.append('purchase_date', new Date().toISOString().split('T')[0]);
+          const draft = allDrafts[idx] ?? DEFAULT_DRAFT;
+          const fileName = pendingFiles[idx].name.replace(/\.[^.]+$/, '').trim();
+          const formData = itemForm({ ...draft, name: draft.name || fileName || 'Untitled Item' });
           formData.append('image', pendingFiles[idx]);
 
           setCuratingProgress(idx);
           await createWardrobeItem(session.accessToken, formData);
+          // Marked one by one so a retry after a failure adds only what is missing.
+          setAddedIndexes((prev) => new Set(prev).add(idx));
           added++;
         }
-        setAddedIndexes(new Set(queue));
         toastSuccess('Batch Complete', `Curated ${added} item${added !== 1 ? 's' : ''} to your wardrobe.`);
         closeAddModal();
       } catch (err) {
@@ -216,15 +223,7 @@ export default function WardrobePage() {
     const file = selectedFile;
     setSubmitting(true);
     try {
-      const formData = new FormData();
-      formData.append('name', newItemName.trim());
-      formData.append('category', newItemCategory);
-      formData.append('brand', newItemBrand.trim() || 'Charis Collection');
-      formData.append('primary_color', newItemColor);
-      formData.append('formality_level', String(newItemFormality));
-      formData.append('purchase_price', newItemPrice);
-      formData.append('purchase_date', new Date().toISOString().split('T')[0]);
-
+      const formData = itemForm(currentDraft());
       if (file) {
         formData.append('image', file);
       } else if (newItemImageUrl.trim()) {
@@ -426,12 +425,13 @@ export default function WardrobePage() {
                     }`}
                     initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.04 }}
+                    transition={{ delay: Math.min(i, 12) * 0.04 }}
                     onClick={() => setSelected(selected?.id === item.id ? null : item)}
                   >
                     <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-[#f5ece7] shadow-sm group-hover:shadow-lg transition-all">
-                      <img
-                        src={item.image_url || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=1080&q=90'}
+                      <GarmentImage
+                        src={item.image_url}
+                        width={360}
                         alt={item.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
@@ -464,7 +464,7 @@ export default function WardrobePage() {
                           />
                         )}
                       </div>
-                      <p className="text-xs text-[#867272]">{item.brand || 'Charis'}</p>
+                      <p className="text-xs text-[#867272]">{item.brand || 'No brand'}</p>
                       <div className="flex items-center gap-2 mt-1">
                         <WearDots count={item.times_worn || 0} />
                         <span className="text-[11px] text-[#544342] font-medium">{item.times_worn || 0} Wears</span>
@@ -493,8 +493,9 @@ export default function WardrobePage() {
                   </div>
 
                   <div className="rounded-xl overflow-hidden aspect-square shadow-inner bg-[#f5ece7]">
-                    <img
-                      src={selected.image_url || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=1080&q=90'}
+                    <GarmentImage
+                      src={selected.image_url}
+                      width={360}
                       alt={selected.name}
                       className="w-full h-full object-cover"
                     />
@@ -513,7 +514,7 @@ export default function WardrobePage() {
                       </div>
                       <div className="bg-[#fbf2ed] p-2.5 rounded-lg border border-[#d9c1c0]/40">
                         <span className="eyebrow text-[10px]">Brand</span>
-                        <p className="font-semibold text-[#1e1b18] mt-0.5">{selected.brand || 'Charis'}</p>
+                        <p className="font-semibold text-[#1e1b18] mt-0.5">{selected.brand || 'Not set'}</p>
                       </div>
                     </div>
 
@@ -554,6 +555,12 @@ export default function WardrobePage() {
                         '+ Log Wear Today'
                       )}
                     </button>
+                    <Link
+                      href={fittingRoomLink([selected.id])}
+                      className="w-full py-2.5 border border-[#380208] text-[#380208] hover:bg-[#380208] hover:text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <HugeiconsIcon icon={UserIcon} size={14} /> See it on me
+                    </Link>
                     <button
                       onClick={() => openEditModal(selected)}
                       className="w-full py-2.5 border border-[#d9c1c0] text-[#1e1b18] hover:border-[#380208] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
@@ -680,7 +687,7 @@ export default function WardrobePage() {
                         onChange={(e) => setNewItemName(e.target.value)}
                         placeholder="e.g. Italian Double-Breasted Trench"
                         className="py-2.5 border-b border-[#d9c1c0] bg-transparent text-sm text-[#1e1b18] outline-none focus:border-[#380208]"
-                        required
+                        required={pendingFiles.length <= 1}
                       />
                     </div>
 
@@ -752,7 +759,7 @@ export default function WardrobePage() {
                         type="url"
                         value={newItemImageUrl}
                         onChange={(e) => setNewItemImageUrl(e.target.value)}
-                        placeholder="https://images.unsplash.com/..."
+                        placeholder="https://..."
                         className="py-2 border-b border-[#d9c1c0] bg-transparent text-sm text-[#1e1b18] outline-none focus:border-[#380208]"
                       />
                     </div>
@@ -801,8 +808,9 @@ export default function WardrobePage() {
                     <div className="flex flex-col gap-2">
                       <label className="text-xs font-semibold text-[#544342]">Item Image</label>
                       <div className="relative aspect-[3/4] max-h-48 rounded-xl overflow-hidden bg-[#fbf2ed] border border-[#d9c1c0]">
-                        <img
-                          src={editFilePreview || editImageUrl || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=400&q=80'}
+                        <GarmentImage
+                          src={editFilePreview || editImageUrl}
+                          width={360}
                           alt="Current"
                           className="w-full h-full object-cover"
                         />
@@ -912,13 +920,7 @@ export default function WardrobePage() {
             )}
           </AnimatePresence>
 
-          <footer className="flex justify-between items-center pt-6 border-t border-[#d9c1c0]/50">
-            <span className="text-xs text-[#867272]">© 2026 CHARIS EDITORIAL. ALL RIGHTS RESERVED.</span>
-            <nav className="flex gap-4 text-xs text-[#867272]">
-              <a href="#" className="hover:text-[#380208]">Privacy</a>
-              <a href="#" className="hover:text-[#380208]">Terms</a>
-            </nav>
-          </footer>
+          <Footer />
         </motion.div>
       </AppShell>
     </AuthGuard>

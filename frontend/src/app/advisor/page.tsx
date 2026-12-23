@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
+import { Footer } from '@/components/layout/Footer';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
@@ -240,10 +241,6 @@ export default function AdvisorPage() {
       formData.append('brand', 'Draft — To Source');
       formData.append('primary_color', 'TBD');
       formData.append('formality_level', '4');
-      formData.append('purchase_price', '0');
-      formData.append('purchase_date', new Date().toISOString().split('T')[0]);
-      // No image — backend marks tagging_status as pending
-      formData.append('image_url', 'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=400&q=80');
 
       await createWardrobeItem(session.accessToken, formData);
       toastSuccess('Draft Added to Library', `"${item.item_description.slice(0, 60)}..." added as a draft item. Upload an image to complete it.`);
@@ -260,7 +257,9 @@ export default function AdvisorPage() {
     if (d.includes('shoe') || d.includes('boot') || d.includes('loafer') || d.includes('heel') || d.includes('sneaker')) return 'shoes';
     if (d.includes('coat') || d.includes('jacket') || d.includes('blazer') || d.includes('outerwear') || d.includes('trench')) return 'outerwear';
     if (d.includes('trouser') || d.includes('skirt') || d.includes('pant') || d.includes('shorts') || d.includes('bottom')) return 'bottom';
-    if (d.includes('bag') || d.includes('belt') || d.includes('scarf') || d.includes('jewelry') || d.includes('watch') || d.includes('accessory')) return 'accessory';
+    if (d.includes('dress') || d.includes('gown') || d.includes('jumpsuit')) return 'dress';
+    if (/\b(bag|clutch|tote|purse|backpack)\b/.test(d)) return 'bag';
+    if (d.includes('belt') || d.includes('scarf') || d.includes('jewelry') || d.includes('watch') || d.includes('accessory')) return 'accessory';
     return 'top';
   }
 
@@ -559,13 +558,7 @@ export default function AdvisorPage() {
             )}
           </AnimatePresence>
 
-          <footer className="flex justify-between items-center pt-6 border-t border-[#d9c1c0]/50">
-            <span className="text-xs text-[#867272]">© 2026 CHARIS EDITORIAL. ALL RIGHTS RESERVED.</span>
-            <nav className="flex gap-4 text-xs text-[#867272]">
-              <a href="#" className="hover:text-[#380208]">Privacy</a>
-              <a href="#" className="hover:text-[#380208]">Terms</a>
-            </nav>
-          </footer>
+          <Footer />
         </motion.div>
       </AppShell>
     </AuthGuard>

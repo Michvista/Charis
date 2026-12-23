@@ -20,7 +20,7 @@ export async function POST(req: Request) {
       season,
       location,
     } = body;
-    const apiKey = process.env.GROQ_API_KEY || process.env.NEXT_PUBLIC_GROQ_API_KEY;
+    const apiKey = process.env.GROQ_API_KEY;
 
     if (apiKey) {
       try {

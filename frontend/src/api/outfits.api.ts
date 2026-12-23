@@ -1,9 +1,10 @@
-import { requestBackend } from './client';
+import { requestAll, requestBackend } from './client';
 
 export type OutfitItemSnapshot = {
   name: string;
   image_url?: string;
   category: string;
+  wardrobe_item_id?: string;
   color_hex?: string;
   formality_level?: number;
 };
@@ -11,7 +12,6 @@ export type OutfitItemSnapshot = {
 export type OutfitRecord = {
   id: string;
   user: string;
-  user_email?: string;
   outfit_id: string;
   name: string;
   score: number;
@@ -19,6 +19,7 @@ export type OutfitRecord = {
   visual_notes: string;
   items: OutfitItemSnapshot[];
   item_count: number;
+  is_public?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -33,8 +34,7 @@ export type CreateOutfitInput = {
 };
 
 export async function listOutfits(token: string): Promise<OutfitRecord[]> {
-  const res = await requestBackend<any>('/outfits/', { method: 'GET', token });
-  return Array.isArray(res) ? res : (res?.results ?? []);
+  return requestAll('/outfits/', token);
 }
 
 export async function createOutfit(token: string, data: CreateOutfitInput): Promise<OutfitRecord> {
@@ -47,4 +47,21 @@ export async function getOutfit(token: string, id: string): Promise<OutfitRecord
 
 export async function deleteOutfit(token: string, id: string): Promise<void> {
   await requestBackend(`/outfits/${id}/`, { method: 'DELETE', token });
+}
+
+/** Make a saved look readable by anyone with the link, then return that link. */
+export async function shareOutfit(token: string, outfit: OutfitRecord): Promise<string> {
+  if (!outfit.is_public) {
+    await requestBackend(`/outfits/${outfit.id}/share/`, { method: 'POST', token });
+  }
+  return `${window.location.origin}/outfits/${outfit.outfit_id}`;
+}
+
+export type PublicOutfit = Pick<
+  OutfitRecord,
+  'outfit_id' | 'name' | 'score' | 'verdict' | 'visual_notes' | 'items' | 'item_count' | 'created_at'
+>;
+
+export async function getPublicOutfit(outfitId: string): Promise<PublicOutfit> {
+  return requestBackend<PublicOutfit>(`/lookbook/${outfitId}/`);
 }

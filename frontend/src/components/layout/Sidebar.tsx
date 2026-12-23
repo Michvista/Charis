@@ -12,13 +12,15 @@ import {
   Analytics01Icon,
   SparklesIcon,
   Settings01Icon,
-  Shirt01Icon
+  Shirt01Icon,
+  HangerIcon
 } from '@hugeicons/core-free-icons';
 
 const NAV_ITEMS = [
   { id: 'home', icon: Home01Icon, label: 'Home', path: '/' },
   { id: 'wardrobe', icon: Book01Icon, label: 'Library', path: '/wardrobe' },
   { id: 'styling', icon: TShirtIcon, label: 'Styling', path: '/styling' },
+  { id: 'fitting-room', icon: HangerIcon, label: 'Fitting Room', path: '/fitting-room' },
   { id: 'outfits', icon: Shirt01Icon, label: 'Outfits', path: '/outfits' },
   { id: 'trips', icon: Luggage01Icon, label: 'Trips', path: '/trips' },
   { id: 'social', icon: UserGroupIcon, label: 'Lookbook', path: '/social' },
@@ -66,6 +68,7 @@ export function Sidebar() {
                 }`}
                 onClick={() => router.push(path)}
                 title={label}
+                aria-label={label}
               >
                 <HugeiconsIcon icon={icon} size={20} />
               </button>
@@ -85,13 +88,13 @@ export function Sidebar() {
       </aside>
 
       {/* Mobile Bottom Navigation Bar (< md) */}
-      <nav className="flex md:hidden fixed bottom-0 left-0 right-0 h-16 bg-[#fff8f5]/95 border-t border-[#d9c1c0] z-50 justify-around items-center px-2 backdrop-blur-xl">
+      <nav className="flex md:hidden fixed bottom-0 left-0 right-0 h-16 bg-[#fff8f5]/95 border-t border-[#d9c1c0] z-50 items-center px-2 backdrop-blur-xl overflow-x-auto no-scrollbar">
         {NAV_ITEMS.map(({ id, icon, label, path }) => {
           const isActive = pathname === path || (path !== '/' && pathname.startsWith(path));
           return (
             <button
               key={id}
-              className={`flex flex-col items-center justify-center p-1 text-[10px] font-medium transition-colors ${
+              className={`flex flex-col items-center justify-center shrink-0 min-w-[68px] p-1 text-[11px] font-medium transition-colors ${
                 isActive ? 'text-[#380208] font-bold' : 'text-[#867272]'
               }`}
               onClick={() => router.push(path)}

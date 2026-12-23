@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   // Fix workspace root detection with multiple lockfiles
   outputFileTracingRoot: path.join(__dirname),
 
+  // Django URLs end in a slash. Without this, Next answers every API call with a
+  // redirect first, so each request (and each photo upload) is sent twice.
+  skipTrailingSlashRedirect: true,
+
   // Proxy /api/* to Django backend and /styling-api/* to Styling service — eliminates CORS
   async rewrites() {
     return [

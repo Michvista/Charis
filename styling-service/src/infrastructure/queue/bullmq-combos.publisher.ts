@@ -32,6 +32,23 @@ export interface VerdictJobData {
   occasionFormality: number;
 }
 
+// ioredis queues commands while it is offline, so without a limit an unreachable
+// Redis would leave the HTTP request hanging instead of failing.
+const PUBLISH_TIMEOUT_MS = 5_000;
+
+function withTimeout<T>(work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Queue did not respond in time")), PUBLISH_TIMEOUT_MS);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
+const JOB_OPTIONS = {
+  removeOnComplete: { age: 24 * 3600, count: 500 },
+  removeOnFail: { age: 7 * 24 * 3600, count: 500 },
+};
+
 export class BullMQPublisher {
   private readonly connection: IORedis;
   private readonly comboQueue: Queue<ComboGenerationJobData>;
@@ -47,21 +64,20 @@ export class BullMQPublisher {
     });
   }
 
-  async publishComboJob(data: ComboGenerationJobData): Promise<string> {
+  /** Returns false when the queue is unreachable, so the caller can do without it. */
+  async publishComboJob(data: ComboGenerationJobData): Promise<boolean> {
     try {
-      const job = await this.comboQueue.add("combo-generation", data);
-      return job.id || "job-queued";
+      await withTimeout(this.comboQueue.add("combo-generation", data, JOB_OPTIONS));
+      return true;
     } catch (error) {
-      // Redis unreachable (e.g. missing REDIS_URL on the host). Combos have a
-      // frontend fallback, so degrade gracefully instead of 500-ing the request.
-      console.error("[combos] failed to publish combo job:", error);
-      return "job-unavailable";
+      console.error("[combos] failed to publish combo job:", (error as Error).message);
+      return false;
     }
   }
 
   async publishVerdictJob(data: VerdictJobData): Promise<string> {
     // Verdicts REQUIRE the worker, so a Redis failure stays loud here.
-    const job = await this.verdictQueue.add("outfit-verdict", data);
+    const job = await withTimeout(this.verdictQueue.add("outfit-verdict", data, JOB_OPTIONS));
     return job.id || "job-queued";
   }
 }

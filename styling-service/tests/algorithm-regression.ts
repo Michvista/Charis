@@ -349,7 +349,75 @@ function testUpperBoundSafety(): void {
   }
 }
 
+function testDressesAndBags(): void {
+  const dress = item("dress-a", "DRESS", "#243447", 3, ["SUMMER"]);
+  const shoes = item("shoes-a", "SHOES", "#000000", 3, ["SUMMER"]);
+  const bag = item("bag-a", "BAG", "#d4af37", 3, ["SUMMER"]);
+  const top = item("top-a", "TOP", "#f4d7c5", 3, ["SUMMER"]);
+  const bottom = item("bottom-a", "BOTTOM", "#1f2a44", 3, ["SUMMER"]);
+  const options = { occasionFormality: 3, targetSeason: "SUMMER", maxResults: 50 };
+
+  const dressOnly = comboService.generateCombinations([dress, shoes, bag], options);
+  assert.equal(dressOnly.length, 2, "dress + shoes is a full look, with or without the bag");
+  assert.ok(dressOnly[0].score >= 60, `a complete dress look should score well, got ${dressOnly[0].score}`);
+
+  const mixed = comboService.generateCombinations([dress, shoes, bag, top, bottom], options);
+  assert.equal(mixed.length, 4, "two bases, each with or without the bag");
+  for (const combo of mixed) {
+    const roles = combo.items.map((value) => value.category);
+    assert.ok(
+      !(roles.includes("DRESS") && (roles.includes("TOP") || roles.includes("BOTTOM"))),
+      "a dress is never layered with a top or bottom",
+    );
+  }
+
+  // Pruning must not lose the best looks when dresses are in play.
+  const best = comboService.generateCombinations([dress, shoes, bag, top, bottom], { ...options, maxResults: 2 });
+  assertSameTopN(best, mixed.slice(0, 2));
+}
+
+function testTargetSeasonChangesRanking(): void {
+  const wardrobe: WardrobeItemInput[] = [
+    item("top-summer", "TOP", "#ffffff", 3, ["SUMMER"]),
+    item("top-winter", "TOP", "#ffffff", 3, ["WINTER"]),
+    item("bottom", "BOTTOM", "#1f2a44", 3),
+    item("shoes", "SHOES", "#000000", 3),
+  ];
+  for (const season of ["SUMMER", "WINTER"]) {
+    const [first] = comboService.generateCombinations(wardrobe, { targetSeason: season, maxResults: 2 });
+    assert.equal(first.items[0].id, `top-${season.toLowerCase()}`, `${season} piece should lead`);
+  }
+}
+
+function testLargeWardrobeStaysFast(): void {
+  const roles = ["TOP", "BOTTOM", "SHOES", "OUTERWEAR", "ACCESSORY", "DRESS", "BAG"] as const;
+  const wardrobe = roles.flatMap((role, r) =>
+    Array.from({ length: 30 }, (_, i) =>
+      item(
+        `${role}-${i}`,
+        role,
+        `#${((i * 7919 + r * 104729) % 0xffffff).toString(16).padStart(6, "0")}`,
+        (i % 5) + 1,
+        [["SPRING"], ["SUMMER"], ["FALL"], ["WINTER"]][i % 4],
+      ),
+    ),
+  );
+  const started = Date.now();
+  const combos = comboService.generateCombinations(wardrobe, {
+    occasionFormality: 3,
+    targetSeason: "SUMMER",
+    maxResults: 10,
+  });
+  const elapsed = Date.now() - started;
+  assert.equal(combos.length, 10);
+  assert.ok(elapsed < 3000, `210 pieces took ${elapsed}ms`);
+  console.log(`210-piece wardrobe ranked in ${elapsed}ms`);
+}
+
 function main(): void {
+  testDressesAndBags();
+  testTargetSeasonChangesRanking();
+  testLargeWardrobeStaysFast();
   testTopNAndPruning();
   testSeasonCompatibility();
   testColorCompatibilityModel();

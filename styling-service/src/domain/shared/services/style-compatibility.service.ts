@@ -5,13 +5,17 @@ export type OutfitRole =
   | "BOTTOM" 
   | "SHOES"
   | "OUTERWEAR"
-  | "ACCESSORY";
+  | "ACCESSORY"
+  | "DRESS"
+  | "BAG";
 
 export interface StyleItemInput {
   category: string;
   colorHex?: string;
   formalityLevel?: number;
   seasonTags?: string[];
+  /** Set internally when a dress is split into its top and bottom halves. */
+  sameGarmentAsPrevious?: boolean;
 }
 
 export interface CompatibilityContext {
@@ -35,30 +39,35 @@ export class StyleCompatibilityService {
       SHOES: 0.7,
       OUTERWEAR: 0.8,
       ACCESSORY: 0.5,
+      BAG: 0.4,
     },
     BOTTOM: {
       TOP: 1.0,
       SHOES: 0.9,
       OUTERWEAR: 0.6,
       ACCESSORY: 0.5,
+      BAG: 0.4,
     },
     SHOES: {
       TOP: 0.7,
       BOTTOM: 0.9,
       OUTERWEAR: 0.4,
       ACCESSORY: 0.3,
+      BAG: 0.6,
     },
     OUTERWEAR: {
       TOP: 0.8,
       BOTTOM: 0.6,
       SHOES: 0.4,
       ACCESSORY: 0.4,
+      BAG: 0.4,
     },
     ACCESSORY: {
       TOP: 0.5,
       BOTTOM: 0.5,
       SHOES: 0.3,
       OUTERWEAR: 0.4,
+      BAG: 0.3,
     },
   };
 
@@ -82,15 +91,12 @@ export class StyleCompatibilityService {
     items: StyleItemInput[],
     context: CompatibilityContext = {},
   ): CompatibilityBreakdown {
-    const normalized = items.map((item) => ({
-      ...item,
-      category: this.normalizeRole(item.category),
-    }));
+    const normalized = this.expandDresses(items);
 
     const roleScore = this.scoreRoleCompatibility(normalized);
     const colorScore = this.scoreColorCompatibility(normalized);
     const formalityScore = this.scoreFormalityCompatibility(normalized, context);
-    const seasonScore = this.scoreSeasonCompatibility(normalized);
+    const seasonScore = this.scoreSeasonCompatibility(normalized, context);
     const completenessScore = this.scoreCompleteness(normalized, context);
 
     const rawScore =
@@ -109,6 +115,39 @@ export class StyleCompatibilityService {
       seasonScore,
       completenessScore,
     };
+  }
+
+  /**
+   * A dress is a top and a bottom in one piece. Scoring it as that pair means a
+   * dress with shoes counts as a complete look and competes on equal terms with
+   * separates, instead of being marked down for "missing" a top and a bottom.
+   */
+  private expandDresses(items: StyleItemInput[]): StyleItemInput[] {
+    return items.flatMap((item) => {
+      const category = this.normalizeRole(item.category);
+      if (category !== "DRESS") {
+        return [{ ...item, category }];
+      }
+      return [
+        { ...item, category: "TOP" },
+        // Same garment, so it has no colour contrast with itself to score.
+        { ...item, category: "BOTTOM", sameGarmentAsPrevious: true },
+      ] as StyleItemInput[];
+    });
+  }
+
+  private rolesCovered(roles: string[]): Set<string> {
+    return new Set(
+      roles.flatMap((role) => {
+        const normalized = this.normalizeRole(role).toString();
+        return normalized === "DRESS" ? ["TOP", "BOTTOM"] : [normalized];
+      }),
+    );
+  }
+
+  public missingCoreRoles(roles: string[]): string[] {
+    const covered = this.rolesCovered(roles);
+    return this.requiredRoles.filter((role) => !covered.has(role));
   }
 
   public scoreRoleCompatibility(items: StyleItemInput[]): number {
@@ -149,6 +188,10 @@ export class StyleCompatibilityService {
 
     for (let i = 0; i < items.length; i += 1) {
       for (let j = i + 1; j < items.length; j += 1) {
+        if (j === i + 1 && items[j].sameGarmentAsPrevious) {
+          continue;
+        }
+
         const left = items[i].colorHex;
         const right = items[j].colorHex;
 
@@ -408,12 +451,12 @@ export class StyleCompatibilityService {
     context: CompatibilityContext = {},
   ): number {
     const current = this.scoreOutfit(currentItems, context);
-    const currentCount = currentItems.length;
-    const remainingCount = remainingGroups.length;
+    const currentRoles = this.rolesCovered(currentItems.map((item) => item.category));
+    const currentCount = currentRoles.size;
+    const remainingCount = [
+      ...this.rolesCovered(remainingGroups.map((group) => group.role)),
+    ].filter((role) => !currentRoles.has(role)).length;
     const futurePairs = currentCount * remainingCount + (remainingCount * (remainingCount - 1)) / 2;
-    const currentRoles = new Set(
-      currentItems.map((item) => this.normalizeRole(item.category).toString()),
-    );
     const missingRequired = this.requiredRoles.filter((role) => !currentRoles.has(role)).length;
 
     const roleUpper =

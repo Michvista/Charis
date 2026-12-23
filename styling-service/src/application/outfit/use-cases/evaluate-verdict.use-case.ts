@@ -51,7 +51,7 @@ export class EvaluateVerdictUseCase implements IUseCase<
 
     const savedOutfit = await this.outfitRepo.save(outfit);
 
-    await this.publisher.publishVerdictJob({
+    const job = {
       outfitId: savedOutfit.id,
       items: request.items.map((item) => ({
         imageUrl: item.imageUrl || "",
@@ -61,7 +61,15 @@ export class EvaluateVerdictUseCase implements IUseCase<
       })),
       occasion: occasion.name,
       occasionFormality: occasion.formalityLevel,
-    });
+    };
+
+    try {
+      await this.publisher.publishVerdictJob(job);
+    } catch (error) {
+      savedOutfit.fail("The style check could not be started.");
+      await this.outfitRepo.save(savedOutfit);
+      throw error;
+    }
 
     return {
       outfitId: savedOutfit.id,

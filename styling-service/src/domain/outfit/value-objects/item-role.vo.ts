@@ -3,12 +3,17 @@
 import { ValueObject } from "../../../shared/domain/value-object.base";
 import { Result } from "../../../shared/domain/result";
 
-export type AllowedRole =
-  | "TOP"
-  | "BOTTOM"
-  | "SHOES"
-  | "OUTERWEAR"
-  | "ACCESSORY";
+const VALID_ROLES = [
+  "TOP",
+  "BOTTOM",
+  "SHOES",
+  "OUTERWEAR",
+  "ACCESSORY",
+  "DRESS",
+  "BAG",
+] as const;
+
+export type AllowedRole = (typeof VALID_ROLES)[number];
 
 interface RoleProps {
   role: AllowedRole;
@@ -20,18 +25,11 @@ export class ItemRole extends ValueObject<RoleProps> {
   }
 
   public static create(role: string): Result<ItemRole> {
-    const validRoles: AllowedRole[] = [
-      "TOP",
-      "BOTTOM",
-      "SHOES",
-      "OUTERWEAR",
-      "ACCESSORY",
-    ];
     const uppercaseRole = role.toUpperCase() as AllowedRole;
 
-    if (!validRoles.includes(uppercaseRole)) {
+    if (!VALID_ROLES.includes(uppercaseRole)) {
       return Result.fail<ItemRole>(
-        `Invalid item role. Allowed: ${validRoles.join(", ")}`,
+        `Invalid item role. Allowed: ${VALID_ROLES.join(", ")}`,
       );
     }
     return Result.ok<ItemRole>(new ItemRole({ role: uppercaseRole }));

@@ -10,8 +10,8 @@ import { TaggingJobData } from "../queues/tagging.queue";
 
 const TAGGING_PROMPT = `Analyze this clothing item image and return ONLY valid JSON with no markdown:
 {
-  category: one of TOP|BOTTOM|SHOES|OUTERWEAR|ACCESSORY,
-  primary_color: hex string e.g. #FF0000, //leave this alone
+  category: one of TOP|BOTTOM|DRESS|SHOES|OUTERWEAR|BAG|ACCESSORY (DRESS covers dresses, jumpsuits and other one-piece outfits),
+  primary_color: hex string e.g. #FF0000,
   formality_level: integer 1-5 where 1=very casual 5=black tie,
   season_tags: array containing any of spring|summer|fall|winter,
   fabric: string describing fabric or null

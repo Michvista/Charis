@@ -22,8 +22,9 @@ async function reportRedisStatus(): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[job-worker] CRITICAL: cannot reach Redis — ${message}`);
+    // REDIS_URL holds the password, so only say whether it is set.
     console.error(
-      `[job-worker] check REDIS_URL=${process.env.REDIS_URL || "(unset, defaulting to localhost:6379)"}`,
+      `[job-worker] REDIS_URL is ${process.env.REDIS_URL ? "set: check host and password" : "unset, using localhost:6379"}`,
     );
   }
 }

@@ -11,7 +11,7 @@ import {
 export interface WardrobeItemInput {
   id: string;
   imageUrl?: string;
-  category: "TOP" | "BOTTOM" | "SHOES" | "OUTERWEAR" | "ACCESSORY";
+  category: "TOP" | "BOTTOM" | "SHOES" | "OUTERWEAR" | "ACCESSORY" | "DRESS" | "BAG";
   colorHex: string;
   formalityLevel?: number;
   seasonTags?: string[];
@@ -32,25 +32,30 @@ export interface ComboSearchOptions {
 export class ComboBacktrackingDomainService {
   private readonly compatibilityService = new StyleCompatibilityService();
   private readonly requiredRoles = ["TOP", "BOTTOM", "SHOES"];
-  private readonly roleOrder = ["TOP", "BOTTOM", "SHOES", "OUTERWEAR", "ACCESSORY"];
+  private readonly dressReplaces = ["TOP", "BOTTOM"];
+  private readonly roleOrder = ["DRESS", "TOP", "BOTTOM", "SHOES", "OUTERWEAR", "BAG", "ACCESSORY"];
+  // Up to this many possible outfits the search is exact. Beyond it, only the
+  // most promising pieces per role are combined so a big wardrobe stays fast.
+  private readonly maxSearchSpace = 20_000;
 
   public generateCombinations(
     items: WardrobeItemInput[],
     options: ComboSearchOptions = {},
   ): CombinationResult[] {
     const topN: CombinationResult[] = [];
-    const groups = this.groupByRole(items);
+    
     const current: WardrobeItemInput[] = [];
     const context: CompatibilityContext = {
       occasionFormality: options.occasionFormality,
       targetSeason: options.targetSeason,
     };
+    const groups = this.limitSearchSpace(this.groupByRole(items), context);
     const maxResults = options.maxResults ?? Number.POSITIVE_INFINITY;
     const rankThreshold = { value: Number.NEGATIVE_INFINITY };
 
     this.backtrack(0, groups, current, topN, context, rankThreshold, maxResults);
 
-    return this.sortTopN(topN);
+    return topN;
   }
 
   private backtrack(
@@ -76,6 +81,12 @@ export class ComboBacktrackingDomainService {
     }
 
     const role = this.roleOrder[roleIndex];
+
+    if (this.dressReplaces.includes(role) && this.hasDress(current)) {
+      this.backtrack(roleIndex + 1, groups, current, topN, context, rankThreshold, maxResults);
+      return;
+    }
+
     const candidates = this.rankCandidates(groups.get(role) || [], current, context);
     const remainingGroups = this.remainingGroups(groups, roleIndex);
 
@@ -133,8 +144,39 @@ export class ComboBacktrackingDomainService {
   }
 
   private isValidCombination(items: WardrobeItemInput[]): boolean {
-    const roles = items.map((item) => item.category.toUpperCase());
-    return this.requiredRoles.every((role) => roles.includes(role));
+    return this.compatibilityService.missingCoreRoles(items.map((item) => item.category)).length === 0;
+  }
+
+  private hasDress(items: WardrobeItemInput[]): boolean {
+    return items.some((item) => item.category.toUpperCase() === "DRESS");
+  }
+
+  private searchSpace(groups: Map<string, WardrobeItemInput[]>): number {
+    const size = (role: string) => groups.get(role)?.length ?? 0;
+    const bases = size("DRESS") + size("TOP") * size("BOTTOM");
+    return (
+      bases * size("SHOES") * (size("OUTERWEAR") + 1) * (size("BAG") + 1) * (size("ACCESSORY") + 1)
+    );
+  }
+
+  private limitSearchSpace(
+    groups: Map<string, WardrobeItemInput[]>,
+    context: CompatibilityContext,
+  ): Map<string, WardrobeItemInput[]> {
+    if (this.searchSpace(groups) <= this.maxSearchSpace) {
+      return groups;
+    }
+
+    const ranked = new Map(
+      [...groups].map(([role, items]) => [role, this.rankCandidates(items, [], context)]),
+    );
+    let limit = Math.max(...[...ranked.values()].map((items) => items.length));
+    let limited = ranked;
+    while (limit > 1 && this.searchSpace(limited) > this.maxSearchSpace) {
+      limit -= 1;
+      limited = new Map([...ranked].map(([role, items]) => [role, items.slice(0, limit)]));
+    }
+    return limited;
   }
 
   private rankCandidates(
@@ -162,47 +204,32 @@ export class ComboBacktrackingDomainService {
     ).score;
   }
 
-  public getTopN(results: CombinationResult[], maxResults: number): CombinationResult[] {
-    return this.sortTopN(results).slice(0, maxResults);
-  }
-
   private insertTopN(
     topN: CombinationResult[],
     candidate: CombinationResult,
     maxResults: number,
   ): void {
     topN.push(candidate);
-    topN.sort((left, right) => {
-      if (right.score !== left.score) {
-        return right.score - left.score;
-      }
-      return left.items.map((item) => item.id).join(",").localeCompare(
-        right.items.map((item) => item.id).join(","),
-      );
-    });
+    topN.sort(this.byRank);
 
     if (topN.length > maxResults) {
       topN.pop();
     }
   }
 
-  private sortTopN(results: CombinationResult[]): CombinationResult[] {
-    return [...results].sort((left, right) => {
-      if (right.score !== left.score) {
-        return right.score - left.score;
-      }
-      return left.items.map((item) => item.id).join(",").localeCompare(
-        right.items.map((item) => item.id).join(","),
-      );
-    });
-  }
-
-  private getNthBestScore(results: CombinationResult[], maxResults: number): number {
-    if (results.length < maxResults) {
-      return Number.NEGATIVE_INFINITY;
+  private readonly byRank = (left: CombinationResult, right: CombinationResult): number => {
+    if (right.score !== left.score) {
+      return right.score - left.score;
     }
+    const key = (combo: CombinationResult) => combo.items.map((item) => item.id).join(",");
+    return key(left).localeCompare(key(right));
+  };
 
-    return this.sortTopN(results)[Math.min(maxResults, results.length) - 1]?.score ?? Number.NEGATIVE_INFINITY;
+  // topN is kept sorted by insertTopN, so the worst kept score is the last one.
+  private getNthBestScore(topN: CombinationResult[], maxResults: number): number {
+    return topN.length < maxResults
+      ? Number.NEGATIVE_INFINITY
+      : (topN[topN.length - 1]?.score ?? Number.NEGATIVE_INFINITY);
   }
 
   private shouldPrune(
@@ -223,10 +250,9 @@ export class ComboBacktrackingDomainService {
     current: WardrobeItemInput[],
     context: CompatibilityContext,
   ): number {
-    const roleBonus =
-      candidate.category === "TOP" || candidate.category === "BOTTOM" || candidate.category === "SHOES"
-        ? 10
-        : 6;
+    const roleBonus = ["TOP", "BOTTOM", "SHOES", "DRESS"].includes(candidate.category.toUpperCase())
+      ? 10
+      : 6;
     const formalityBonus =
       typeof context.occasionFormality === "number"
         ? Math.max(
@@ -237,7 +263,7 @@ export class ComboBacktrackingDomainService {
     const colorBonus = current.reduce((sum, item) => {
       return sum + Math.max(0, this.compatibilityService.evaluateColorPair(candidate.colorHex, item.colorHex) * 0.75);
     }, 0);
-    const seasonBonus = candidate.seasonTags?.length ? 4 : 0;
+    const seasonBonus = this.compatibilityService.scoreSeasonCompatibility([candidate], context);
 
     return roleBonus + formalityBonus + colorBonus + seasonBonus;
   }

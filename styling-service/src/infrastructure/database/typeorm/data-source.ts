@@ -70,14 +70,25 @@ export async function ensureStylingSchema(): Promise<void> {
   }
 }
 
-let _dataSource: DataSource | null = null;
+let connecting: Promise<DataSource> | null = null;
 
-export async function getDataSource(): Promise<DataSource> {
-  if (_dataSource && _dataSource.isInitialized) return _dataSource;
+// Everyone shares one connection attempt: concurrent first requests used to
+// open a pool each and leak all but the last. A failed attempt can be retried.
+export function getDataSource(): Promise<DataSource> {
+  if (!connecting) {
+    connecting = connect().catch((error) => {
+      connecting = null;
+      throw error;
+    });
+  }
+  return connecting;
+}
 
+async function connect(): Promise<DataSource> {
   const { databaseUrl, schemaName, sslOption } = getDatabaseConfig();
 
-  _dataSource = new DataSource({
+  await ensureStylingSchema();
+  return new DataSource({
     type: "postgres",
     url: databaseUrl,
     schema: schemaName,
@@ -89,9 +100,5 @@ export async function getDataSource(): Promise<DataSource> {
     synchronize: true,
     logging: process.env.NODE_ENV === "development",
     entities: [OccasionOrmEntity, OutfitOrmEntity, OutfitItemOrmEntity],
-  });
-
-  await ensureStylingSchema();
-  await _dataSource.initialize();
-  return _dataSource;
+  }).initialize();
 }

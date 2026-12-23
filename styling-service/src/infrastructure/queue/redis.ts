@@ -30,6 +30,3 @@ export function getRedisConnection(): IORedis {
   return sharedConnection;
 }
 
-export function createWorkerRedisConnection(): IORedis {
-  return getRedisConnection().duplicate();
-}

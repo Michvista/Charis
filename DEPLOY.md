@@ -1,5 +1,10 @@
 # Deploying Charis on the Free Tier (Vercel + Render)
 
+> **Deploying a branch:** Render and Vercel deploy the default branch unless told
+> otherwise. Set the branch in each Render service under Settings, and in Vercel
+> under Settings → Environments → Production. A branch that shares a database with
+> another one also shares its migrations.
+
 This guide hosts the app with **Vercel** (frontend) and **Render** (backend,
 styling service, job worker) using free plans. Postgres and Redis stay
 **external** (e.g. Neon + Upstash) — no database runs inside Render.
@@ -50,7 +55,7 @@ Browser ──► Vercel (Next.js)  ──rewrites──►  Render: charis-back
    - Name: `charis-backend`
    - Root Directory: `backend`
    - Environment: `Docker`
-   - Start Command: `gunicorn config.wsgi:application -c gunicorn.conf.py`
+   - Start Command: leave blank. The Dockerfile runs migrations, then gunicorn.
 3. Add these env vars:
    ```
    SECRET_KEY=<long random string>
@@ -65,6 +70,8 @@ Browser ──► Vercel (Next.js)  ──rewrites──►  Render: charis-back
    CLOUDINARY_CLOUD_NAME=...
    CLOUDINARY_API_KEY=...
    CLOUDINARY_API_SECRET=...
+   CLOTHSY_API_KEY=...            # virtual fitting room
+   CORS_ALLOWED_ORIGINS=https://<your-app>.vercel.app
    STYLING_SERVICE_URL=https://charis-styling.onrender.com
    STYLING_SERVICE_INTERNAL_TOKEN=<INTERNAL_API_KEY value>
    GEMINI_RAG_STORE=            # optional — leave blank (auto-creates "charis-style-knowledge")
@@ -136,14 +143,14 @@ Render keeps it alive — added in `job-worker/src/index.ts`):
 
 ## 6. One-time setup after the backend deploys
 
-Open the **Render shell** for `charis-backend` (or use a `Release Command`) and run:
+Migrations run by themselves whenever the backend starts. The style knowledge has
+to be loaded once, from your computer, with the production `DATABASE_URL` and
+`GEMINI_API_KEY` set:
 
 ```bash
-python manage.py migrate
-python manage.py ingest_style_knowledge
+cd backend && python manage.py ingest_style_knowledge
 ```
 
-- `migrate` creates all tables (including `outfits_outfit`, `social_vote`, etc.).
 - `ingest_style_knowledge` uploads the files in `backend/knowledge/` into the
   persistent Gemini File Search Store (`GEMINI_RAG_STORE`) and records them in
   Postgres. Run `--force` once if you want to (re)build the store.
@@ -175,9 +182,8 @@ Docker, `git clone`, copy `.env` (Neon + Upstash values), then:
 
 ```bash
 docker compose up -d --build
-docker compose exec backend python manage.py migrate
 docker compose exec backend python manage.py ingest_style_knowledge
 ```
 
-Add `postgres`/`redis` services to `docker-compose.yml` if you want them local,
-and put Caddy or Nginx in front with TLS.
+`docker-compose.yml` is set up for development. Before exposing it, start the
+backend with its Dockerfile command instead of `runserver`, and put Caddy or Nginx in front with TLS.

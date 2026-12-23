@@ -1,6 +1,6 @@
 # Charis Frontend API Guide
 
-Base app URL in local development: `http://localhost:5173`
+Base app URL in local development: `http://localhost:3000`
 
 The frontend does not own the business logic. It is a React + Next.js client that calls:
 
@@ -74,6 +74,8 @@ Response expected by the UI:
 | `/wardrobe` | `GET /wardrobe/items/`, `POST /wardrobe/items/`, `PATCH /wardrobe/items/{id}/`, `DELETE /wardrobe/items/{id}/`, `POST /wardrobe/items/{id}/wear/` | Closet management |
 | `/styling` | `GET /wardrobe/items/`, `GET /styling/occasions/`, `POST /styling/combos/generate/`, `GET /styling/outfits/{id}/verdict/` | Outfit building and verdict viewing |
 | `/trips` | `GET /tripplanner/trips/`, `POST /tripplanner/trips/`, `POST /tripplanner/trips/{id}/generate-packing-list/`, `POST /tripplanner/trips/{trip_id}/events/` | Trip planning |
+| `/fitting-room` | `POST /tryon/photos/`, `POST /tryon/shop-image/`, `POST /tryon/purchase-check/`, `POST /tryon/looks/`, `GET /tryon/looks/{id}/`, `POST /tryon/looks/{id}/save/` | Try outfits on, check a shop item |
+| `/outfits/[id]` | `GET /lookbook/{outfit_id}/` | Public shared outfit |
 | `/social` | `GET /social/feed/`, `GET /social/shares/`, `POST /social/shares/`, `POST /social/shares/{id}/comments/`, `POST /social/shares/{id}/vote/`, `GET /social/friendships/` | Community feed and friendships |
 | `/analytics` | `GET /analytics/overview/` | Charts and wardrobe intelligence |
 | `/advisor` | `POST /styleadvisor/complete/` | RAG-powered outfit completion |

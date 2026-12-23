@@ -4,7 +4,7 @@
 
 | Service | Framework | Language | Owns | Port |
 |---|---|---|---|---|
-| `backend/` | Django + DRF | Python | Auth, Wardrobe, Trip Planner, Social, Analytics, Style Advisor | 8000 |
+| `backend/` | Django + DRF | Python | Auth, Wardrobe, Trip Planner, Social, Analytics, Style Advisor, Fitting Room | 8000 |
 | `styling-service/` | **DolphJS (Spring OOP)** | TypeScript | Occasions, Outfits, Verdict, Combo generation | 3300 |
 | `job-worker/` | Node + BullMQ | TypeScript | Async jobs (tagging, combos, verdict, notifications) | — (worker only) |
 | `frontend/` | Next.js (React App Router) | TypeScript | All UI, Framer Motion, Recharts | 3000 |
@@ -127,11 +127,10 @@ Pages live in `src/app/<route>/page.tsx`. Shared UI lives in `src/components/`, 
 frontend/
 └── src/
     ├── app/                 # pages (page, wardrobe, styling, outfits, trips,
-    │                        #      social, analytics, advisor, settings)
+    │                        #      fitting-room, social, privacy, analytics, advisor, settings)
     ├── api/                 # client.ts + per-service API modules
     ├── components/          # layout/ (Shell, AuthGuard) · ui/ · outfits/
-    ├── lib/                 # types, AuthContext, ToastContext
-    └── data/                # static data
+    └── lib/                 # types, AuthContext, ToastContext
 ```
 
 ---
@@ -141,13 +140,13 @@ frontend/
 1. **No shared database between Django and DolphJS.** Both connect to the same Postgres instance but use separate schemas. No FK across schemas — store the other service's ID as a plain UUID string field.
 2. **DolphJS verifies Django JWTs.** The auth guard in `styling-service/src/shared/guards/auth.guard.ts` decodes the JWT issued by Django — same secret, no separate login for the styling service.
 3. **Job-worker communicates back via internal HTTP.** After processing a job, the worker calls an internal endpoint on either Django or DolphJS to update the record status. It does not write to the DB directly.
-4. **Frontend talks to two backends.** `wardrobe.api.ts` → Django (port 8000). `styling.api.ts` → DolphJS (port 3000). The base URL per service lives in `.env` so switching in production is one variable change.
+4. **Frontend talks to two backends.** `wardrobe.api.ts` → Django (port 8000). `styling.api.ts` → DolphJS (port 3300). The base URL per service lives in `.env` so switching in production is one variable change.
 
 ---
 
 ## Models at a glance
 
-**Django (backend/):** User · WardrobeItem · WearLog · Season · Trip · TripEvent · PackingList · PackingListItem · OutfitShare · Comment · Vote · StyleKnowledgeChunk · ShoppingSuggestion · Outfit
+**Django (backend/):** User · WardrobeItem · WearLog · Season · Trip · TripEvent · PackingList · PackingListItem · OutfitShare · Comment · Vote · StyleKnowledgeChunk · ShoppingSuggestion · Outfit · PersonPhoto · TryOn · TryOnLayer
 
 **DolphJS/TypeORM (styling-service/):** Occasion · Outfit · OutfitItem
 

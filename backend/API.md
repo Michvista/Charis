@@ -319,6 +319,7 @@ Response:
 | `DELETE` | `/social/shares/{id}/` | Deletes a share. | Authenticated |
 | `POST` | `/social/shares/{id}/comments/` | Adds a comment to a share. | Authenticated |
 | `POST` | `/social/shares/{id}/vote/` | Upvotes or downvotes a share. Replaces the current user's previous vote if one exists. | Authenticated |
+| `DELETE` | `/social/shares/{id}/vote/` | Takes back the current user's vote. | Authenticated |
 
 ### Social examples
 
@@ -338,12 +339,13 @@ Response:
 {
   "id": "share-1",
   "user": "63f9cf6e-74bb-49cd-be01-0a680b474028",
-  "user_email": "editor@example.com",
+  "user_name": "editor",
   "outfit_id": "73187852-76ad-458c-80a6-b2a2d1f0b065",
   "caption": "Autumn Transition",
   "visibility": "public",
   "shared_at": "2026-08-17T00:00:00.000000Z",
   "vote_count": 0,
+  "my_vote": 0,
   "comment_count": 0,
   "vote_breakdown": {
     "upvotes": 0,
@@ -368,7 +370,7 @@ Response:
   "id": "comment-1",
   "share": "share-1",
   "user": "63f9cf6e-74bb-49cd-be01-0a680b474028",
-  "user_email": "editor@example.com",
+  "user_name": "editor",
   "text": "Love the silhouette and the palette.",
   "created_at": "2026-08-17T00:00:00.000000Z",
   "updated_at": "2026-08-17T00:00:00.000000Z"
@@ -410,9 +412,9 @@ Response:
 {
   "id": "friendship-1",
   "requester": "63f9cf6e-74bb-49cd-be01-0a680b474028",
-  "requester_email": "editor@example.com",
+  "requester_name": "editor",
   "addressee": "a8e6a7da-2eb2-4c84-9c2e-02d4c7093e9f",
-  "addressee_email": "friend@example.com",
+  "addressee_name": "friend",
   "status": "pending",
   "accepted_at": null
 }
@@ -425,9 +427,9 @@ Response:
 {
   "id": "friendship-1",
   "requester": "63f9cf6e-74bb-49cd-be01-0a680b474028",
-  "requester_email": "editor@example.com",
+  "requester_name": "editor",
   "addressee": "a8e6a7da-2eb2-4c84-9c2e-02d4c7093e9f",
-  "addressee_email": "friend@example.com",
+  "addressee_name": "friend",
   "status": "accepted",
   "accepted_at": "2026-08-17T00:00:00.000000Z"
 }
@@ -535,6 +537,38 @@ Response:
 }
 ```
 
+## Fitting Room
+
+| Method | Route | What it does | Auth |
+| --- | --- | --- | --- |
+| `POST` | `/tryon/photos/` | Registers a photo of yourself. Form data: `image`, `consent=true`. Refused with 403 without consent. | Authenticated |
+| `POST` | `/tryon/shop-image/` | Hosts a product photo (`image` file or `image_url`) and returns its main colour. | Authenticated |
+| `POST` | `/tryon/purchase-check/` | Compares a shop item with your wardrobe and returns `buy`, `think` or `skip` with reasons. | Authenticated |
+| `POST` | `/tryon/looks/` | Starts a look from up to 4 pieces. | Authenticated |
+| `GET` | `/tryon/looks/{id}/` | Returns the look. Each call also moves it forward, so poll until `status` is not `running`. | Authenticated |
+| `GET` | `/tryon/looks/` | Lists saved looks. | Authenticated |
+| `POST` | `/tryon/looks/{id}/save/` | Keeps the picture past the provider's 24-hour link. | Authenticated |
+| `DELETE` | `/tryon/looks/{id}/` | Deletes a look and its stored picture. | Authenticated |
+
+`POST /tryon/looks/`
+
+```json
+{
+  "photo_id": "0f0c1c9e-5a0e-4a5b-9d0b-1f1b9a0f2d11",
+  "item_ids": ["73187852-76ad-458c-80a6-b2a2d1f0b065"],
+  "shop_item": { "name": "Linen blazer", "category": "outerwear", "image_url": "https://..." }
+}
+```
+
+`shop_item` is optional. Errors look like `{"detail": "...", "code": "..."}`, and `detail` is safe to show.
+
+## Shared Outfits
+
+| Method | Route | What it does | Auth |
+| --- | --- | --- | --- |
+| `POST` | `/outfits/{id}/share/` | Makes one of your saved outfits public. | Authenticated |
+| `GET` | `/lookbook/{outfit_id}/` | Returns a shared outfit. | Public |
+
 ## Notes
 
 - Cross-service outfit references are UUIDs, not database foreign keys.
@@ -565,6 +599,6 @@ If you want to smoke-test the whole stack in Postman, run the requests in this o
 Practical notes:
 
 - Django routes use `http://localhost:8000/api`
-- Styling-service routes use `http://localhost:3000`
+- Styling-service routes use `http://localhost:3300`
 - The styling-service also accepts the internal service token for worker callbacks
 - For multipart wardrobe uploads, send the image as form-data and keep the rest of the fields in the same request

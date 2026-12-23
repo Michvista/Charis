@@ -6,7 +6,54 @@ Built in public. Every phase documented on [YouTube](https://www.youtube.com/pla
 
 ---
 
+## HackTheFashion Global'26
+
+**Track:** Styling & Wardrobe
+
+Most try-on tools show you one garment from one shop. Charis dresses you in a whole outfit from clothes you already own, then tells you whether something new is worth buying.
+
+**Try on a whole outfit.** The [Clothsy AI](https://api.clothsyai.fabricvton.com) try-on API renders one garment per call. Charis chains the calls: trousers go on your photo, the shirt goes on that result, then shoes, then a coat.
+
+**Swap one piece without starting over.** Every layer is remembered by your photo plus the clothes under it. Change only the jacket and the shirt, trousers and shoes are reused, so you wait for one render instead of four and spend one credit instead of four.
+
+**Buy it or skip it.** Add a jacket from a shop. Charis checks for near-duplicates in your wardrobe, counts the complete outfits it would make with what you own, and works out cost per wear from how often you really wear that kind of piece. The verdict is arithmetic on your own data, and it shows its reasons.
+
+**From any page.** Outfits ranked by the styling engine, saved outfits and wardrobe pieces all have a "See it on me" button. "Pick the pieces I never wear" builds a look from what has been sitting in your closet.
+
+### How the try-on works
+
+```
+photo + consent ─► resized, metadata removed ─► POST /images
+                                                    │ person image
+        ┌───────────────────────────────────────────┘
+        ▼
+  next layer ──► rendered before? ── yes ──► reuse it, no wait and no credit
+        ▲              │ no
+        │              ▼
+        │        POST /tryons ─► GET /tryons/{id} until done
+        └────────── the result becomes the person image
+```
+
+- A look is a small state machine in Postgres (`backend/apps/tryon/services.py`). Each poll from the browser moves it forward, so there is no extra worker to keep running and a dropped connection loses nothing.
+- A database lease stops two polls from starting the same render. Retries reuse the same idempotency key.
+- If one garment fails, it is skipped and the rest of the outfit still finishes.
+- Consent is checked before the photo is read. Photos are never stored by Charis, and every result is labelled "AI-generated try-on".
+
+### What was built for the hackathon
+
+Charis existed before the hackathon: the wardrobe, outfit engine, trip planner, social feed, analytics and style advisor. This branch, `hackthefashion-2026`, adds:
+
+- The fitting room: `backend/apps/tryon/` and `frontend/src/app/fitting-room/`
+- The buy-or-skip check: `backend/apps/tryon/decision.py`
+- Dresses, bags and seasons in the outfit engine, which previously only handled separates
+- Public outfit links, incoming friend requests, a privacy page, and "See it on me" across the app
+- Fixes across the older code: expired sessions renew themselves, email addresses are no longer shown to other users, long lists load fully, and placeholder data is gone
+
+---
+
 ## What it does
+
+**Fitting room** — See a full outfit on your own photo, and check a shop item against your wardrobe before you buy it.
 
 **Styling verdict** — Upload outfit images, describe the occasion, and get a Gemini vision verdict on whether the outfit works, what is clashing, and how confident the AI is.
 
@@ -30,7 +77,7 @@ Charis is split into four services:
 
 | Service            | Framework            | Owns                                                           |
 | ------------------ | -------------------- | -------------------------------------------------------------- |
-| `backend/`         | Django + DRF         | Auth, Wardrobe, Trip Planner, Social, Analytics, Style Advisor |
+| `backend/`         | Django + DRF         | Auth, Wardrobe, Trip Planner, Social, Analytics, Style Advisor, Fitting Room |
 | `styling-service/` | DolphJS (Spring OOP) | Occasions, Outfits, Verdict, Combo generation                  |
 | `job-worker/`      | Node + BullMQ        | Async jobs: image tagging, verdict, combos, notifications      |
 | `frontend/`        | Next.js (React)      | All UI                                                         |
@@ -79,6 +126,7 @@ The worker side also includes a notifications queue that deduplicates repeated r
 | Charts          | Recharts                                |
 | Database        | PostgreSQL                              |
 | Image storage   | Cloudinary                              |
+| Virtual try-on  | Clothsy AI                              |
 | AI              | Groq / Gemini Vision                    |
 | RAG             | Gemini File Store + retrieved style chunks |
 | Containers      | Docker · Docker Compose                 |
@@ -91,8 +139,8 @@ This project uses real algorithms for real product reasons — not leetcode exer
 
 | Algorithm                         | Location                                                       | Why                                                                                                                     |
 | --------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Backtracking + constraint pruning | `styling-service/src/components/combos/combos.algorithms.ts`   | Generates valid outfit combos from N wardrobe items without brute-forcing every permutation                             |
-| Weighted graph scoring            | `styling-service/src/components/verdict/verdict.algorithms.ts` | Models color/formality compatibility as weighted edges; combo score = traversal over that graph                         |
+| Backtracking + constraint pruning | `styling-service/src/domain/combos/domain-services/combo-backtracking.service.ts` | Generates valid outfit combos from N wardrobe items without brute-forcing every permutation                             |
+| Weighted graph scoring            | `styling-service/src/domain/shared/services/style-compatibility.service.ts` | Models color/formality compatibility as weighted edges; combo score = traversal over that graph                         |
 | Greedy set-cover approximation    | `backend/apps/tripplanner/algorithms.py`                       | Builds a formality/season-aware capsule: complementary pieces per event plus daywear for the trip duration |
 | Sliding window aggregation        | `backend/apps/analytics/aggregations.py`                       | Computes wear frequency within a time window without a full table scan                                                  |
 
@@ -115,8 +163,8 @@ charis/
 │       ├── social/                 # OutfitShare, Comment, Vote
 │       ├── analytics/              # Aggregations (no new models)
 │       ├── styleadvisor/           # RAG: StyleKnowledgeChunk, ShoppingSuggestion
-│       ├── knowledge/              # curated fashion knowledge (*.md, ingested via command)
-│       └── outfits/                # Outfit (saved outfit snapshots, CRUD)
+│       ├── tryon/                  # Fitting room: layered try-ons, buy-or-skip check
+│       └── outfits/                # Outfit (saved outfit snapshots, CRUD, public links)
 ├── styling-service/                # DolphJS (Clean Architecture)
 │   ├── src/
 │   │   ├── server.ts               # bootstrap
@@ -135,11 +183,10 @@ charis/
 └── frontend/                       # Next.js (App Router)
     └── src/
         ├── app/                    # pages: page, wardrobe, styling, outfits,
-        │                           #       trips, social, analytics, advisor, settings
+        │                           #       fitting-room, trips, privacy, social, analytics, advisor, settings
         ├── api/                    # client + per-service API modules
         ├── components/             # layout, ui, outfits (shared components)
-        ├── lib/                    # types, auth + toast contexts
-        └── data/                   # static data
+        └── lib/                    # types, auth + toast contexts
 ```
 
 ---
@@ -164,41 +211,45 @@ The frontend is styled with Tailwind CSS v4 using a bespoke editorial theme. The
 
 ## Running locally
 
-> Prerequisites: Docker, Node 18+, Python 3.11+
+You need Docker and Node 20 or newer.
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/yourusername/charis.git
-cd charis
-
-# 2. Copy and fill in environment variables
+git clone -b hackthefashion-2026 https://github.com/Michvista/Charis.git
+cd Charis
 cp .env.example .env
+```
 
-# 3. Start infrastructure (Postgres + Redis)
-docker compose up postgres redis
+Fill in `.env`. The app starts without any API keys, but:
 
-# 4. Run Django backend
-cd backend
-python -m venv venv && source venv/bin/activate  # or venv\Scripts\activate on Windows
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py runserver
+| Key | Needed for |
+| --- | --- |
+| `CLOTHSY_API_KEY` | The fitting room |
+| `CLOUDINARY_*` | Uploading garment photos and saving looks |
+| `GEMINI_API_KEY` | Photo tagging, AI verdicts, style advisor |
+| `GROQ_API_KEY` | Wording the daily suggestion |
 
-# 5. Run DolphJS styling service
-cd ../styling-service
-npm install
-npm run build
-npm run dev:start
+Then start the backend, styling service, worker, Postgres and Redis:
 
-# 6. Run job worker
-cd ../job-worker
-npm install
-npm run dev
+```bash
+docker compose up --build
+```
 
-# 7. Run frontend
-cd ../frontend
+And in a second terminal, the frontend:
+
+```bash
+cd frontend
 npm install
 npm run dev
+```
+
+Open http://localhost:3000 and create an account. Migrations run on their own.
+
+### Tests
+
+```bash
+cd backend && python manage.py test
+cd styling-service && npm test
+cd job-worker && npm test
 ```
 
 ---
@@ -220,6 +271,7 @@ SECRET_KEY=
 DEBUG=True
 ALLOWED_HOSTS=localhost,127.0.0.1
 DJANGO_DB_SCHEMA=django
+CORS_ALLOWED_ORIGINS=http://localhost:3000
 
 # DolphJS styling service
 JWT_SECRET=              # same secret as Django — verified on both sides
@@ -234,6 +286,9 @@ GEMINI_API_KEY=
 # Optional: server-side Gemini File Search Store resource name (e.g. fileSearchStores/abc123).
 # When unset, the Style Advisor creates one store with display name "charis-style-knowledge" and reuses it.
 GEMINI_RAG_STORE=
+
+# Clothsy AI (virtual fitting room)
+CLOTHSY_API_KEY=
 
 # Cloudinary
 CLOUDINARY_CLOUD_NAME=
@@ -279,3 +334,7 @@ Building this fully in public — one video per completed phase.
 ## Author
 
 Michelle — [@michvista09](https://twitter.com/Michvista09)
+
+## License
+
+[MIT](LICENSE)

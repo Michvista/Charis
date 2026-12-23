@@ -1,19 +1,25 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { AppShell } from '@/components/layout/AppShell';
 import { Footer } from '@/components/layout/Footer';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { GarmentImage } from '@/components/ui/GarmentImage';
-import { Shirt01Icon, Delete02Icon, Cancel01Icon, SparklesIcon, Copy01Icon } from '@hugeicons/core-free-icons';
+import { Shirt01Icon, Delete02Icon, Cancel01Icon, SparklesIcon, Copy01Icon, UserIcon } from '@hugeicons/core-free-icons';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
 import { useOutfits } from '@/lib/context/OutfitsContext';
 import DragCarousel from '@/components/ui/DragCarousel';
 import { verdictBadgeClass, verdictBadgeLabel } from '@/components/outfits/OutfitSnapshotCard';
 import { shareOutfit, type OutfitRecord } from '@/api/outfits.api';
+import { fittingRoomLink } from '@/lib/fitting-room';
+
+// Looks saved before the fitting room existed may not know their wardrobe pieces.
+const wardrobeIds = (outfit: OutfitRecord) =>
+  outfit.items.flatMap((item) => (item.wardrobe_item_id ? [item.wardrobe_item_id] : []));
 
 export default function OutfitsPage() {
   const { toastSuccess, toastError } = useToast();
@@ -219,6 +225,15 @@ export default function OutfitsPage() {
                       ))}
                     </div>
                   </div>
+
+                  {wardrobeIds(selectedOutfit).length > 0 && (
+                    <Link
+                      href={fittingRoomLink(wardrobeIds(selectedOutfit))}
+                      className="py-3 bg-[#380208] text-white rounded-xl text-xs font-semibold uppercase tracking-wider hover:bg-[#54161b] flex items-center justify-center gap-2"
+                    >
+                      <HugeiconsIcon icon={UserIcon} size={14} /> See it on me
+                    </Link>
+                  )}
 
                   <div className="flex gap-3">
                     <button

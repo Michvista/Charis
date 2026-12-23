@@ -1,6 +1,7 @@
 
 from typing import Any, cast
 
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import User
@@ -26,6 +27,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         password_confirm = attrs.get('password_confirm')
         if password != password_confirm:
             raise serializers.ValidationError({"password": "Passwords don't match."})
+        validate_password(password)
         return attrs
 
     def create(self, validated_data) -> User:

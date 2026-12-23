@@ -7,6 +7,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from apps.outfits.models import Outfit
 from .models import Friendship, OutfitShare
 
 User = get_user_model()
@@ -258,3 +261,43 @@ class FriendshipLifecycleTests(APITestCase):
 
         self.assertEqual(self.client.patch(detail_url, {"status": "rejected"}, format="json").status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertEqual(self.client.delete(detail_url).status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+class FeedTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="own", email="own@example.com", password="pw")
+        self.viewer = User.objects.create_user(username="view", email="view@example.com", password="pw")
+        self.client.force_authenticate(self.viewer)
+
+    def _share(self):
+        import uuid
+
+        outfit_id = uuid.uuid4()
+        Outfit.objects.create(user=self.owner, outfit_id=outfit_id, items=[{"name": "Coat"}])
+        return OutfitShare.objects.create(user=self.owner, outfit_id=outfit_id, caption="hi")
+
+    def test_unliking_removes_the_vote_instead_of_downvoting(self):
+        share = self._share()
+        url = f"/api/social/shares/{share.id}/vote/"
+        self.client.post(url, {"value": 1}, format="json")
+        self.assertEqual(self.client.get("/api/social/feed/").data[0]["my_vote"], 1)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        post = self.client.get("/api/social/feed/").data[0]
+        self.assertEqual((post["my_vote"], post["vote_count"]), (None, 0))
+        self.assertEqual(post["vote_breakdown"], {"upvotes": 0, "downvotes": 0})
+
+    def test_feed_does_not_leak_emails(self):
+        self._share()
+        response = self.client.get("/api/social/feed/")
+        self.assertNotIn("@example.com", response.content.decode())
+        self.assertEqual(response.data[0]["user_name"], "own")
+
+    def test_feed_query_count_does_not_grow_with_posts(self):
+        self._share()
+        with CaptureQueriesContext(connection) as one:
+            self.client.get("/api/social/feed/")
+        for _ in range(4):
+            self._share()
+        with CaptureQueriesContext(connection) as five:
+            self.client.get("/api/social/feed/")
+        self.assertEqual(len(one), len(five))

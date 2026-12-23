@@ -37,12 +37,14 @@ class TripViewSet(viewsets.ModelViewSet):
 
         with transaction.atomic():
             packing_list = PackingList.objects.create(trip=trip)
-            for selection in selections:
-                PackingListItem.objects.create(
+            PackingListItem.objects.bulk_create(
+                PackingListItem(
                     packing_list=packing_list,
                     wardrobe_item=selection["wardrobe_item"],
                     covers_event_ids=selection["covers_event_ids"],
                 )
+                for selection in selections
+            )
 
         serializer = PackingListSerializer(packing_list, context={"request": request})
         return Response(serializer.data, status=status.HTTP_201_CREATED)

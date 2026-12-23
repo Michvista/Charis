@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from apps.wardrobe.models import WardrobeItem, Season, WearLog
 from apps.wardrobe.services import upload_image_to_cloudinary
 from django.utils import timezone
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -20,7 +20,7 @@ class WardrobeModelTests(TestCase):
             email="testuser@example.com", 
             password="Password123!"
         )
-        self.season_fall = Season.objects.create(name="fall")
+        self.season_fall, _ = Season.objects.get_or_create(name="fall")
 
     def test_create_wardrobe_item(self):
         item = WardrobeItem.objects.create(
@@ -273,3 +273,38 @@ class WardrobeBackfillCommandTests(TestCase):
         self.assertEqual(cloudinary_item.tagging_status, "pending")
         mock_rehost.assert_called_once_with("https://example.com/coat.jpg")
         self.assertEqual(mock_enqueue.call_count, 2)
+
+
+class WardrobeImageAndSeasonTests(APITestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="img", email="img@example.com", password="pw"
+        )
+        self.item = WardrobeItem.objects.create(
+            user=self.user, name="Coat", category="outerwear", primary_color="#111111",
+            image_url="https://res.cloudinary.com/demo/old.jpg",
+        )
+        self.url = f"/api/wardrobe/items/{self.item.id}/"
+        self.client.force_authenticate(self.user)
+
+    @patch("apps.wardrobe.views.upload_image_to_cloudinary")
+    def test_replacing_a_photo_is_saved(self, upload):
+        upload.return_value = {"secure_url": "https://res.cloudinary.com/demo/new.jpg", "primary_color": "#aa0000"}
+        self.client.patch(self.url, {"image": SimpleUploadedFile("n.jpg", b"x")}, format="multipart")
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.image_url, "https://res.cloudinary.com/demo/new.jpg")
+
+    @patch("apps.wardrobe.views.upload_image_to_cloudinary", side_effect=RuntimeError("down"))
+    def test_failed_upload_is_an_error_not_a_stock_photo(self, _upload):
+        response = self.client.post(
+            "/api/wardrobe/items/",
+            {"name": "Tee", "category": "top", "primary_color": "red", "image": SimpleUploadedFile("t.jpg", b"x")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(WardrobeItem.objects.count(), 1)
+
+    def test_season_tags_are_applied(self):
+        response = self.client.patch(self.url, {"season_tags": ["fall", "winter"]}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual({s["name"] for s in response.data["seasons"]}, {"fall", "winter"})

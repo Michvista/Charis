@@ -1,5 +1,3 @@
-import uuid
-
 from django.conf import settings
 from django.db import models
 
@@ -37,6 +35,9 @@ class Outfit(TimeStampedModel):
     # Items are stored as a JSON snapshot so the card renders for any viewer
     # without cross-service FK lookups: [{name, image_url, category, color_hex, formality_level}]
     items = models.JSONField(default=list, blank=True)
+
+    # Set when the owner copies a share link; until then nobody else can open it.
+    is_public = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-created_at"]

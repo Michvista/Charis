@@ -1,4 +1,6 @@
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.decorators import action
@@ -6,13 +8,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Comment, Friendship, OutfitShare, Vote
+from apps.outfits.models import Outfit
+
+from .models import Friendship, OutfitShare, Vote
 from .serializers import (
     CommentSerializer,
     FriendshipSerializer,
     OutfitShareSerializer,
     VoteSerializer,
 )
+
+FEED_LIMIT = 50
 
 
 def _friendship_filter(user):
@@ -76,9 +82,13 @@ class OutfitShareViewSet(viewsets.ModelViewSet):
         comment = serializer.save(share=share, user=request.user)
         return Response(CommentSerializer(comment).data, status=status.HTTP_201_CREATED)
 
-    @action(detail=True, methods=["post"], url_path="vote")
+    @action(detail=True, methods=["post", "delete"], url_path="vote")
     def add_vote(self, request, pk=None):
         share = self.get_object()
+        if request.method == "DELETE":
+            Vote.objects.filter(share=share, user=request.user).delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
         serializer = VoteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         existing = Vote.objects.filter(share=share, user=request.user).first()
@@ -111,9 +121,18 @@ class OutfitShareFeedView(APIView):
             .select_related("user")
             .prefetch_related("comments__user", "votes")
             .order_by("-shared_at")
-            .distinct()
+            .distinct()[:FEED_LIMIT]
         )
-        serializer = OutfitShareSerializer(shares, many=True)
+        shares = list(shares)
+        outfits = Outfit.objects.filter(outfit_id__in=[share.outfit_id for share in shares])
+        serializer = OutfitShareSerializer(
+            shares,
+            many=True,
+            context={
+                "request": request,
+                "outfits_by_id": {outfit.outfit_id: outfit for outfit in outfits},
+            },
+        )
         return Response(serializer.data)
 
 
@@ -123,7 +142,9 @@ class FriendshipViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "head", "options"]
 
     def _get_friendship_for_action(self, pk):
-        return Friendship.objects.select_related("requester", "addressee").get(pk=pk)
+        return get_object_or_404(
+            Friendship.objects.select_related("requester", "addressee"), pk=pk
+        )
 
     def get_queryset(self):
         return (
@@ -143,8 +164,6 @@ class FriendshipViewSet(viewsets.ModelViewSet):
 
         friendship.status = Friendship.Status.ACCEPTED
         if friendship.accepted_at is None:
-            from django.utils import timezone
-
             friendship.accepted_at = timezone.now()
         friendship.save(update_fields=["status", "accepted_at", "updated_at"])
         return Response(FriendshipSerializer(friendship).data, status=status.HTTP_200_OK)

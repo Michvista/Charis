@@ -1,8 +1,11 @@
-from pathlib import Path
 from datetime import timedelta
+from pathlib import Path
+from urllib.parse import urlparse
 import os
+
 import cloudinary
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Whitenoise is a production-only static server. Guard the import so local dev
@@ -23,15 +26,18 @@ cloudinary.config(
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv("SECRET_KEY", "django-insecure-dev-key-change-in-production")
-DEBUG = os.getenv("DEBUG", "True") == "True"
+DEBUG = os.getenv("DEBUG", "True").lower() == "true"
+
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("SECRET_KEY must be set when DEBUG is off.")
+    SECRET_KEY = "django-insecure-dev-key-change-in-production"
 _raw_allowed_hosts = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1")
 ALLOWED_HOSTS = [host.strip() for host in _raw_allowed_hosts.split(",") if host.strip()]
 for internal_host in ("backend", "charis_backend", "styling-service", "charis_styling", "job-worker", "charis_worker"):
     if internal_host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(internal_host)
-if not ALLOWED_HOSTS:
-    ALLOWED_HOSTS = ["*"]
 
 #   Apps                               
 
@@ -59,6 +65,7 @@ INSTALLED_APPS = [
     "apps.analytics",
     "apps.styleadvisor",
     "apps.outfits",
+    "apps.tryon",
 ]
 
 # CRITICAL: Define Custom User Model BEFORE initial migrations
@@ -115,11 +122,19 @@ if "uselibpqcompat" in raw_db_url:
     if raw_db_url.endswith('?'):
         raw_db_url = raw_db_url[:-1]
 
+# Hosted Postgres (Neon) needs TLS; the docker-compose Postgres doesn't offer it.
+_db_host = urlparse(raw_db_url).hostname or ""
+DB_SSL_REQUIRE = (
+    not raw_db_url.startswith("sqlite")
+    and _db_host not in {"localhost", "127.0.0.1", "postgres"}
+)
+
 DATABASES = {
     "default": dj_database_url.config(
         default=raw_db_url,
         conn_max_age=600,
-        ssl_require=False if raw_db_url.startswith("sqlite") else True,
+        conn_health_checks=True,
+        ssl_require=DB_SSL_REQUIRE,
     )
 }
 
@@ -139,12 +154,22 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    # Only views that set a throttle_scope are limited: the ones that cost money
+    # per call, and sign-in.
+    "DEFAULT_THROTTLE_CLASSES": ("rest_framework.throttling.ScopedRateThrottle",),
+    "DEFAULT_THROTTLE_RATES": {
+        "auth": "20/min",
+        "advisor": "30/hour",
+        "tryon": "30/hour",
+        "tryon_upload": "40/hour",
+    },
 }
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
     "AUTH_HEADER_TYPES": ("Bearer",),
     "SIGNING_KEY": os.getenv("JWT_SECRET", SECRET_KEY),
 }
@@ -157,10 +182,9 @@ if DEBUG:
     CORS_ALLOW_ALL_ORIGINS = True
 else:
     CORS_ALLOWED_ORIGINS = [
-        "http://localhost:3000",
-        "http://localhost:3001",
-        "http://localhost:3002",
-        "http://127.0.0.1:3000",
+        origin.strip().rstrip("/")
+        for origin in os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:3000").split(",")
+        if origin.strip()
     ]
 
 CORS_ALLOW_CREDENTIALS = True
@@ -183,6 +207,13 @@ STYLING_SERVICE_URL = os.getenv("STYLING_SERVICE_URL", "http://localhost:3300")
 STYLING_SERVICE_INTERNAL_TOKEN = os.getenv(
     "STYLING_SERVICE_INTERNAL_TOKEN",
     os.getenv("INTERNAL_API_KEY", ""),
+)
+
+#   Virtual try-on (Clothsy AI)
+
+CLOTHSY_API_KEY = os.getenv("CLOTHSY_API_KEY", "")
+CLOTHSY_API_URL = os.getenv(
+    "CLOTHSY_API_URL", "https://api.clothsyai.fabricvton.com/api/v1"
 )
 
 #   Password Validation & Defaults                 ─

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from django.conf import settings
+from django.utils.crypto import constant_time_compare
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
 
 
@@ -39,7 +40,7 @@ class InternalServiceAuthentication(BaseAuthentication):
         token = auth_header[7:].strip()
         internal_token = getattr(settings, "STYLING_SERVICE_INTERNAL_TOKEN", "")
 
-        if internal_token and token == internal_token:
+        if internal_token and constant_time_compare(token, internal_token):
             return InternalServiceUser(), token
 
         return None

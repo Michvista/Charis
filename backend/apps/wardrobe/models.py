@@ -54,7 +54,7 @@ class WardrobeItem(models.Model):
     # "all items that work for fall" without array matching
     seasons = models.ManyToManyField(Season, blank=True)
     brand = models.CharField(max_length=100, blank=True, null=True)
-    image_url = models.URLField()
+    image_url = models.URLField(max_length=1000, blank=True)
     tagging_status = models.CharField(
         max_length=10,
         choices=TAGGING_STATUS_CHOICES,

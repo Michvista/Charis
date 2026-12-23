@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
@@ -14,6 +16,8 @@ from .serializers import (
     StyleKnowledgeChunkSerializer,
 )
 
+
+logger = logging.getLogger("styleadvisor")
 
 style_advisor_service = StyleAdvisorService()
 
@@ -37,6 +41,7 @@ class StyleKnowledgeUploadView(APIView):
 
 class StyleCompleteView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_scope = "advisor"
 
     def post(self, request):
         serializer = StyleCompleteSerializer(data=request.data)
@@ -61,8 +66,9 @@ class StyleCompleteView(APIView):
                 },
                 status=status.HTTP_201_CREATED,
             )
-        except Exception as exc:
+        except Exception:
+            logger.exception("[styleadvisor] request failed")
             return Response(
-                {"detail": str(exc)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                {"detail": "The style advisor is unavailable right now. Please try again."},
+                status=status.HTTP_502_BAD_GATEWAY,
             )

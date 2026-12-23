@@ -1,19 +1,22 @@
+import logging
+import uuid
+
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework import viewsets, status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import APIException
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.utils import timezone
 from django.db.models import F
 from django.db import transaction
-import uuid
 
 from common.permissions import IsOwner
 from common.authentication import InternalServiceAuthentication
 from common.pagination import StandardResultsSetPagination
 
-from .models import WardrobeItem, WearLog
+from .models import Season, WardrobeItem, WearLog
 from .serializers import WardrobeItemSerializer, WearLogSerializer
 from .services import (
     upload_image_to_cloudinary,
@@ -24,9 +27,37 @@ from .services import (
     StylingServiceUnavailable,
 )
 
+logger = logging.getLogger(__name__)
 
-from rest_framework.permissions import AllowAny, IsAuthenticated
-from apps.wardrobe.models import WardrobeItem, Season, WearLog
+
+class ImageUploadFailed(APIException):
+    status_code = status.HTTP_502_BAD_GATEWAY
+    default_detail = "We couldn't upload that photo. Please try again."
+    default_code = "image_upload_failed"
+
+
+def _host_image(image_file, image_url: str) -> tuple[str, str | None]:
+    """Return ``(hosted_url, garment_color)`` for an uploaded file or remote link.
+
+    A failed file upload is an error: quietly saving a stock photo instead would
+    leave the wrong garment in someone's wardrobe.
+    """
+    if image_file:
+        try:
+            result = upload_image_to_cloudinary(image_file)
+        except Exception as exc:
+            logger.warning("[wardrobe] image upload failed: %s", exc)
+            raise ImageUploadFailed() from exc
+        return result["secure_url"], result.get("primary_color")
+
+    if image_url.startswith(("http://", "https://")) and not is_cloudinary_url(image_url):
+        try:
+            result = normalize_image_source_to_cloudinary(image_url)
+            return result["secure_url"], result.get("primary_color")
+        except Exception as exc:
+            logger.warning("[wardrobe] could not re-host remote image: %s", exc)
+    return image_url, None
+
 
 class WardrobeItemViewSet(viewsets.ModelViewSet):
     serializer_class = WardrobeItemSerializer
@@ -46,97 +77,56 @@ class WardrobeItemViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         if self._is_internal_request():
-            return WardrobeItem.objects.all()
-        return WardrobeItem.objects.filter(user=self.request.user)
+            return WardrobeItem.objects.prefetch_related("seasons")
+        return WardrobeItem.objects.filter(user=self.request.user).prefetch_related("seasons")
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
         data = request.data.copy()
-        image_file = self.request.FILES.get('image')
-        image_url = data.get("image_url", instance.image_url)
-        extracted_primary_color = None
-
-        # Extract season_tags if present from worker payload
+        # Sent by the tagging worker as names, e.g. ["spring", "fall"].
         season_tags = data.pop("season_tags", None)
 
-        if image_file:
-            try:
-                upload_result = upload_image_to_cloudinary(image_file)
-                image_url = upload_result.get("secure_url", image_url)
-                extracted_primary_color = upload_result.get("primary_color")
-            except Exception as e:
-                print(f"[IMAGE UPLOAD] Cloudinary upload fallback: {e}", flush=True)
-        elif image_url and isinstance(image_url, str) and image_url.startswith(("http://", "https://")) and image_url != instance.image_url and not is_cloudinary_url(image_url):
-            try:
-                upload_result = normalize_image_source_to_cloudinary(image_url)
-                image_url = upload_result.get("secure_url", image_url)
-                extracted_primary_color = upload_result.get("primary_color")
-            except Exception as e:
-                print(f"[IMAGE URL] Cloudinary remote-url fallback: {e}", flush=True)
-
-        if extracted_primary_color:
-            data["primary_color"] = extracted_primary_color
-        if image_url:
-            data["image_url"] = image_url
+        image_file = request.FILES.get("image")
+        requested_url = str(data.get("image_url") or "")
+        save_kwargs = {}
+        if image_file or (requested_url and requested_url != instance.image_url):
+            save_kwargs["image_url"], extracted_color = _host_image(image_file, requested_url)
+            if extracted_color:
+                data["primary_color"] = extracted_color
 
         serializer = self.get_serializer(instance, data=data, partial=partial)
         serializer.is_valid(raise_exception=True)
-        self.perform_update(serializer)
+        serializer.save(**save_kwargs)
 
-        if season_tags and isinstance(season_tags, list):
-            season_objs = Season.objects.filter(name__iexact__in=[str(s).lower() for s in season_tags])
-            instance.seasons.set(season_objs)
+        if isinstance(season_tags, list) and season_tags:
+            names = {str(tag).lower() for tag in season_tags}
+            instance.seasons.set(Season.objects.filter(name__in=names))
 
-        return Response(serializer.data)
+        # Drop the prefetched seasons so the response reflects what was just saved.
+        instance = self.get_queryset().get(pk=instance.pk)
+        return Response(self.get_serializer(instance).data)
 
     def create(self, request, *args, **kwargs):
         payload = request.data.copy()
-        image_file = self.request.FILES.get('image')
-        image_url = payload.get("image_url", "")
-        extracted_primary_color = None
+        image_file = request.FILES.get("image")
+        image_url, extracted_color = _host_image(image_file, str(payload.get("image_url") or ""))
 
-        if image_file:
-            try:
-                upload_result = upload_image_to_cloudinary(image_file)
-                image_url = upload_result.get("secure_url", image_url)
-                extracted_primary_color = upload_result.get("primary_color")
-            except Exception as e:
-                print(f"[IMAGE UPLOAD] Cloudinary upload fallback: {e}", flush=True)
-                if not image_url:
-                    image_url = "https://images.unsplash.com/photo-1544441893-675973e31985?w=600&q=80"
-        elif image_url and image_url.startswith(("http://", "https://")) and not is_cloudinary_url(image_url):
-            try:
-                upload_result = normalize_image_source_to_cloudinary(image_url)
-                image_url = upload_result.get("secure_url", image_url)
-                extracted_primary_color = upload_result.get("primary_color")
-            except Exception as e:
-                print(f"[IMAGE URL] Cloudinary remote-url fallback: {e}", flush=True)
-
-        if not image_url:
-            image_url = "https://images.unsplash.com/photo-1544441893-675973e31985?w=600&q=80"
-
-        # Prefer Cloudinary's extracted dominant color when an upload is present.
-        # Fall back to the submitted value only when no upload color is available.
-        final_primary_color = (
-            extracted_primary_color
-            if image_file and extracted_primary_color
-            else payload.get("primary_color") or extracted_primary_color
+        # The colour read from an uploaded photo beats the form's default value.
+        color = (
+            extracted_color
+            if image_file and extracted_color
+            else payload.get("primary_color") or extracted_color
         )
-        if final_primary_color:
-            payload["primary_color"] = final_primary_color
+        if color:
+            payload["primary_color"] = color
 
         serializer = self.get_serializer(data=payload)
         serializer.is_valid(raise_exception=True)
+        item = serializer.save(user=request.user, image_url=image_url)
 
-        save_kwargs = {
-            "user": self.request.user,
-            "image_url": image_url,
-        }
-
-        item = serializer.save(**save_kwargs)
-
-        enqueue_tagging_job(str(item.id), image_url=item.image_url or "")
+        if image_url:
+            enqueue_tagging_job(str(item.id), image_url=image_url)
 
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
@@ -159,36 +149,33 @@ class WardrobeItemViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        try:
-            with transaction.atomic():
-                if outfit_id:
-                    outfit = StylingServiceClient.get_outfit_by_id(str(outfit_id))
-                    if not outfit:
-                        return Response(
-                            {"detail": "Outfit not found in styling service."},
-                            status=status.HTTP_400_BAD_REQUEST,
-                        )
-
-                    outfit_user_id = outfit.get("userId")
-                    if outfit_user_id != str(request.user.id):
-                        return Response(
-                            {"detail": "You do not own this outfit."},
-                            status=status.HTTP_403_FORBIDDEN,
-                        )
-
-                wear_log = WearLog.objects.create(
-                    wardrobe_item=item,
-                    outfit_id=outfit_id,
-                    worn_date=timezone.now().date()
+        # Checked before the transaction so a slow styling-service can't hold it open.
+        if outfit_id:
+            try:
+                outfit = StylingServiceClient.get_outfit_by_id(str(outfit_id))
+            except StylingServiceUnavailable as exc:
+                return Response(
+                    {"detail": str(exc)},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            if not outfit:
+                return Response(
+                    {"detail": "Outfit not found in styling service."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if outfit.get("userId") != str(request.user.id):
+                return Response(
+                    {"detail": "You do not own this outfit."},
+                    status=status.HTTP_403_FORBIDDEN,
                 )
 
-                item.times_worn = F("times_worn") + 1
-                item.save(update_fields=["times_worn"])
-        except StylingServiceUnavailable as exc:
-            return Response(
-                {"detail": str(exc)},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        with transaction.atomic():
+            wear_log = WearLog.objects.create(
+                wardrobe_item=item,
+                outfit_id=outfit_id,
+                worn_date=timezone.now().date(),
             )
+            WardrobeItem.objects.filter(pk=item.pk).update(times_worn=F("times_worn") + 1)
 
         return Response(
             {
@@ -212,7 +199,9 @@ class WearLogViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = StandardResultsSetPagination
 
     def get_queryset(self):
-        return WearLog.objects.filter(wardrobe_item__user=self.request.user)
+        return WearLog.objects.filter(
+            wardrobe_item__user=self.request.user
+        ).select_related("wardrobe_item")
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()

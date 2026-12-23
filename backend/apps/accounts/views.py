@@ -4,7 +4,7 @@ from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework.response import Response
 
 from .models import User
@@ -19,6 +19,7 @@ class HealthCheckView(APIView):
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "auth"
 
     def post(self, request):
         serialiser = RegisterSerializer(data=request.data)
@@ -38,6 +39,7 @@ class LoginView(TokenObtainPairView):
     # returns jwt 2 tokens plus the user
     serializer_class = CustomTokenObtainPairSerializer
     permission_classes = [AllowAny]
+    throttle_scope = "auth"
 
 class LogoutView(APIView):
     # blacklists the refresh token to log out the user

@@ -19,7 +19,19 @@ class OutfitSerializer(serializers.ModelSerializer):
             "visual_notes",
             "items",
             "item_count",
+            "is_public",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "user", "user_email", "item_count", "created_at", "updated_at"]
+        read_only_fields = ["id", "user", "user_email", "item_count", "is_public", "created_at", "updated_at"]
+
+
+class PublicOutfitSerializer(serializers.ModelSerializer):
+    """What other people may see: the look, not the account behind it."""
+
+    class Meta:
+        model = Outfit
+        fields = [
+            "outfit_id", "name", "score", "verdict", "visual_notes", "items", "item_count", "created_at",
+        ]
+        read_only_fields = fields

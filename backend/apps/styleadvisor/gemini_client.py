@@ -62,7 +62,7 @@ def generate_gemini_text(model_name: str, prompt: str) -> str:
             pass  # fall back to the REST call below
 
     api_key = _get_api_key()
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model_name, safe='')}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model_name, safe='')}:generateContent"
     payload = json.dumps(
         {
             "contents": [
@@ -79,7 +79,7 @@ def generate_gemini_text(model_name: str, prompt: str) -> str:
     request = urllib.request.Request(
         url,
         data=payload,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
         method="POST",
     )
 

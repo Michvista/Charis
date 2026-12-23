@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
@@ -79,8 +78,6 @@ def cost_per_wear(user):
 
     results = []
     for item in items:
-        if not item.times_worn:
-            continue
         cpw = Decimal(item.purchase_price) / Decimal(item.times_worn)
         results.append(
             {

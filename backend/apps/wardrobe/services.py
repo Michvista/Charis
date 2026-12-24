@@ -146,13 +146,15 @@ def _redis_client():
     return redis.from_url(settings.REDIS_URL, decode_responses=True, socket_connect_timeout=3)
 
 
-def enqueue_tagging_job(item_id: str, image_url: str = "") -> None:
+def enqueue_tagging_job(item_id: str, image_url: str = "", name: str = "", category: str = "") -> None:
     """Push a wardrobe-tagging job onto the BullMQ Redis queue for the job-worker."""
     queue = "bull:wardrobe-tagging"
     job_id = str(uuid.uuid4())
     job = {
         "name": "tag-item",
-        "data": json.dumps({"itemId": item_id, "imageUrl": image_url or ""}),
+        "data": json.dumps(
+            {"itemId": item_id, "imageUrl": image_url or "", "name": name, "category": category}
+        ),
         # A single attempt, so a permanent failure can't repeat Gemini calls.
         "opts": json.dumps({"attempts": 1}),
         "timestamp": int(time.time() * 1000),

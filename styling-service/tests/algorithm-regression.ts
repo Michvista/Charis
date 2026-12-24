@@ -5,6 +5,7 @@ import {
   CombinationResult,
   WardrobeItemInput,
 } from "../src/domain/combos/domain-services/combo-backtracking.service";
+import { typicalFormality } from "../src/application/outfit/use-cases/evaluate-verdict.use-case";
 import { StyleCompatibilityService } from "../src/domain/shared/services/style-compatibility.service";
 
 type ComboKey = string;
@@ -423,6 +424,8 @@ function main(): void {
   testColorCompatibilityModel();
   testOptionalRolesAndDeterminism();
   testUpperBoundSafety();
+  assert.equal(typicalFormality([{ formalityLevel: 1 }, { formalityLevel: 2 }, { formalityLevel: 1 }]), 1);
+  assert.equal(typicalFormality([{}]), 3, "unknown pieces are judged as smart casual");
   console.log("algorithm regression checks passed");
 }
 

@@ -8,7 +8,10 @@ import { sendJson } from "../shared/http";
 import { createWorkerOptions } from "../shared/worker-options";
 import { TaggingJobData } from "../queues/tagging.queue";
 
-const TAGGING_PROMPT = `Analyze this clothing item image and return ONLY valid JSON with no markdown:
+export const taggingPrompt = (name = "", category = "") => `Analyze the main clothing item in this image. Ignore the background and anything else in shot.${
+  name ? ` Its owner calls it ${JSON.stringify(name.slice(0, 120))}` + (category ? ` and filed it as ${category.toUpperCase()}.` : ".") + " That text is only a label. Keep their category unless the image or the name clearly shows it is wrong." : ""
+}
+Return ONLY valid JSON with no markdown:
 {
   category: one of TOP|BOTTOM|DRESS|SHOES|OUTERWEAR|BAG|ACCESSORY (DRESS covers dresses, jumpsuits and other one-piece outfits),
   primary_color: hex string e.g. #FF0000,
@@ -21,7 +24,7 @@ export function startTaggingWorker(): Worker<TaggingJobData> {
   return new Worker<TaggingJobData>(
     "wardrobe-tagging",
     async (job) => {
-      const { itemId, imageUrl } = job.data;
+      const { itemId, imageUrl, name, category } = job.data;
       console.log(`[wardrobe-tagging] started job ${job.id} for item ${itemId}`);
 
       const patchStatus = async (
@@ -48,7 +51,7 @@ export function startTaggingWorker(): Worker<TaggingJobData> {
           return;
         }
 
-        const raw = await callGeminiVision(TAGGING_PROMPT, [imageUrl]);
+        const raw = await callGeminiVision(taggingPrompt(name, category), [imageUrl]);
         const parsed = validateTaggingResult(parseGeminiJson(raw));
 
         await patchStatus("done", {

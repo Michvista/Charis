@@ -42,6 +42,8 @@ Return ONLY valid JSON with no markdown:
 }`;
 
 const RERANK_CONCURRENCY = 3;
+// Each check is one Gemini call, so only the strongest looks get one.
+const VISUAL_CHECKS = 4;
 
 /**
  * Blends the style engine's score with a visual check, a few looks at a time.
@@ -52,7 +54,9 @@ export async function rerankCombos(
   combos: GeneratedCombo[],
   check: (combo: GeneratedCombo) => Promise<ValidatedGeminiComboVisualResult>,
 ): Promise<Array<GeneratedCombo & { finalScore: number }>> {
-  const queue = [...combos];
+  const byScore = [...combos].sort((left, right) => Number(right.score) - Number(left.score));
+  const queue = byScore.slice(0, VISUAL_CHECKS);
+  const unchecked = byScore.slice(VISUAL_CHECKS);
   const reranked: Array<GeneratedCombo & { finalScore: number }> = [];
 
   async function drain(): Promise<void> {
@@ -75,7 +79,13 @@ export async function rerankCombos(
   }
 
   await Promise.all(Array.from({ length: Math.min(RERANK_CONCURRENCY, combos.length) }, drain));
-  return reranked.sort((left, right) => right.finalScore - left.finalScore);
+  reranked.sort((left, right) => right.finalScore - left.finalScore);
+  // A look nobody checked shouldn't outrank one that was, so its score is capped.
+  const ceiling = reranked.at(-1)?.finalScore ?? 100;
+  return [
+    ...reranked,
+    ...unchecked.map((combo) => ({ ...combo, finalScore: Math.min(ceiling, Number(combo.score)) })),
+  ];
 }
 
 export function startComboWorker(): Worker<ComboJobData> {

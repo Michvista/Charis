@@ -12,6 +12,11 @@ import { OutfitItem } from "../../../domain/outfit/entities/outfit-item.domain-e
 import { CompatibilityScore } from "../../../domain/outfit/value-objects/compatibility-score.vo";
 import { BullMQPublisher } from "../../../infrastructure/queue/bullmq-combos.publisher";
 
+export function typicalFormality(items: Array<{ formalityLevel?: number }>): number {
+  const levels = items.flatMap((item) => (item.formalityLevel ? [item.formalityLevel] : []));
+  return levels.length ? Math.round(levels.reduce((sum, level) => sum + level, 0) / levels.length) : 3;
+}
+
 export class EvaluateVerdictUseCase implements IUseCase<
   EvaluateVerdictDTO,
   VerdictResponseDTO
@@ -23,15 +28,12 @@ export class EvaluateVerdictUseCase implements IUseCase<
   ) {}
 
   async execute(request: EvaluateVerdictDTO): Promise<VerdictResponseDTO> {
-    let occasion = request.occasionId ? await this.occasionRepo.findById(request.occasionId) : null;
-    if (!occasion) {
-      const allOccasions = await this.occasionRepo.findAll();
-      occasion = allOccasions[0] || {
-        id: request.occasionId || "default-occasion",
-        name: "General / Formal Styling",
-        formalityLevel: 4,
-      };
-    }
+    const chosen = request.occasionId ? await this.occasionRepo.findById(request.occasionId) : null;
+    // With no occasion picked, judge the pieces at the level they are already at.
+    const occasion = chosen ?? {
+      name: "everyday wear, with no particular event in mind",
+      formalityLevel: typicalFormality(request.items),
+    };
 
     const outfitItems = request.items.map((i) =>
       OutfitItem.create({

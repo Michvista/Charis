@@ -197,7 +197,7 @@ export default function AdvisorPage() {
 
       const res = await completeStyleAdvisor(session.accessToken, {
         occasion_description: occasion.trim(),
-        occasion_formality: matchingOccasion?.formalityLevel ?? 4,
+        occasion_formality: matchingOccasion?.formalityLevel ?? 3,
         current_item_descriptions: itemDescriptions.length > 0 ? itemDescriptions : undefined,
         occasion_id: matchingOccasion?.id,
       });

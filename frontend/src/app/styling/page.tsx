@@ -346,7 +346,7 @@ export default function StylingPage() {
                       onChange={(e) => setSelectedOccasion(e.target.value)}
                       style={{ color: '#1e1b18', backgroundColor: '#ffffff' }}
                     >
-                      <option value="" style={{ color: '#1e1b18', backgroundColor: '#ffffff' }}>Default Occasion</option>
+                      <option value="" style={{ color: '#1e1b18', backgroundColor: '#ffffff' }}>No occasion, just everyday</option>
                       {occasions.map((o: any, idx: number) => {
                         const occId = o.id || o._id || o.props?.id || `occ-opt-${idx}`;
                         const occName = o.name || o.props?.name || 'Unnamed Occasion';

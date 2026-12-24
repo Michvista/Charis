@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { GeneratedCombo, rerankCombos } from "../src/processors/combo.processor";
+import { taggingPrompt } from "../src/processors/tagging.processor";
 
 const combo = (comboId: string, score: number): GeneratedCombo => ({ comboId, score, items: [] });
 
@@ -20,6 +21,18 @@ async function main(): Promise<void> {
   );
   assert.equal(result[1].visualNotes, undefined, "no made-up notes for an unchecked look");
   assert.deepEqual(await rerankCombos([], async () => { throw new Error("unused"); }), []);
+
+  let calls = 0;
+  const many = await rerankCombos(
+    [90, 95, 80, 85, 99, 70].map((score) => combo(String(score), score)),
+    async () => { calls += 1; return { confirmed: true, visualScore: 10, visualNotes: "Clash." }; },
+  );
+  assert.equal(calls, 4, "only the strongest looks cost a Gemini call");
+  assert.deepEqual(many.map((value) => value.comboId), ["99", "95", "90", "85", "80", "70"]);
+
+  const prompt = taggingPrompt("Loafers", "shoes");
+  assert.ok(prompt.includes('"Loafers"') && prompt.includes("SHOES"), "tagging sees the owner's label");
+  assert.ok(!taggingPrompt().includes("owner"));
 
   console.log("combo rerank checks passed");
 }

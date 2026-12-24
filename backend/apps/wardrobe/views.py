@@ -126,7 +126,9 @@ class WardrobeItemViewSet(viewsets.ModelViewSet):
         item = serializer.save(user=request.user, image_url=image_url)
 
         if image_url:
-            enqueue_tagging_job(str(item.id), image_url=image_url)
+            enqueue_tagging_job(
+                str(item.id), image_url=image_url, name=item.name, category=item.category
+            )
 
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)

@@ -38,7 +38,8 @@ export function PhotoStep({ onPhoto }: Props) {
         />
         <span>
           This is a photo of me and I&apos;m 18 or over. I agree to it being sent to Clothsy, a virtual try-on
-          service, to create these pictures. Charis doesn&apos;t keep it.{' '}
+          service, to create these pictures. Clothsy keeps the photo and the results for 90 days and uses them to
+          train its AI. Charis doesn&apos;t keep your photo.{' '}
           <Link href="/privacy" className="underline underline-offset-2 text-[#380208]">How photos are handled</Link>
         </span>
       </label>

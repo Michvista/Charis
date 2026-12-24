@@ -54,7 +54,7 @@ class PersonPhotoView(APIView):
         # Checked before we even look at the file: no consent, no processing.
         if str(request.data.get("consent", "")).lower() != "true":
             return problem(
-                "Please confirm this is a photo of you, that you're 18 or over, and that you agree to the try-on.",
+                "Please confirm this is a photo of you, that you're 18 or over, and that you agree to Clothsy using it as described.",
                 "CONSENT_REQUIRED",
                 status.HTTP_403_FORBIDDEN,
             )

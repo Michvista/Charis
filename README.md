@@ -41,7 +41,8 @@ photo + consent ─► resized, metadata removed ─► POST /images
 - A look is a small state machine in Postgres (`backend/apps/tryon/services.py`). Each poll from the browser moves it forward, so there is no extra worker to keep running and a dropped connection loses nothing.
 - A database lease stops two polls from starting the same render. Retries reuse the same idempotency key.
 - If one garment fails, it is skipped and the rest of the outfit still finishes.
-- Consent is checked before the photo is read. Photos are never stored by Charis, and every result is labelled "AI-generated try-on".
+- Consent is checked before the photo is read. Charis never stores your photo, and every result is labelled "AI-generated try-on".
+- The consent box says what Clothsy does with photos: it keeps them for 90 days and uses them to train its AI.
 
 ### What was built for the hackathon
 

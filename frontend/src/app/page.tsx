@@ -105,7 +105,7 @@ export default function HomePage() {
           localTime: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
           celsius: now?.celsius,
           condition: now?.condition,
-          season: seasonNow(now?.latitude),
+          season: now && seasonNow(now.latitude),
           wardrobe: wardrobe.map((item) => ({ name: item.name, category: item.category })),
         }),
       });
@@ -218,7 +218,7 @@ export default function HomePage() {
           <div className="relative">
             <div className="rounded-2xl overflow-hidden aspect-[4/3] shadow-2xl shadow-[#590713]/15">
               <img
-                src="https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=1080&q=90"
+                src="/clothes-rail.webp"
                 alt="A rail of clothes"
                 className="w-full h-full object-cover object-center"
               />
@@ -257,7 +257,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Recent Additions — Display Real User Items */}
+        {/* Only for people with a wardrobe to show */}
+        {session && (
         <section className="flex flex-col gap-8">
           <div className="flex justify-between items-end border-b border-[#d9c1c0]/40 pb-4">
             <div>
@@ -322,6 +323,7 @@ export default function HomePage() {
             </div>
           )}
         </section>
+        )}
       </main>
 
       {/* Editorial Footer */}

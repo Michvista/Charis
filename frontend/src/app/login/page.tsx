@@ -85,8 +85,8 @@ export default function LoginPage() {
       {/* Left: Fashion Photo */}
       <div className="relative overflow-hidden bg-[#f5ece7] hidden md:block">
         <img
-          src="https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=1080&q=90"
-          alt="Editorial fashion"
+          src="/suit.webp"
+          alt=""
           className="w-full h-full object-cover object-center"
         />
         <div className="absolute bottom-12 left-12 right-12">

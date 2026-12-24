@@ -45,7 +45,7 @@ export default function StylingPage() {
   const [wardrobeItems, setWardrobeItems] = useState<WardrobeItem[]>([]);
   const [occasions, setOccasions] = useState<Occasion[]>([]);
   const [selectedOccasion, setSelectedOccasion] = useState<string>('');
-  const [selectedSeasons, setSelectedSeasons] = useState<string[]>(() => [seasonNow()]);
+  const [selectedSeasons, setSelectedSeasons] = useState<string[]>(() => [seasonNow() ?? 'Summer']);
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   
   // Decluttering Filters for 50+ Wardrobe Items

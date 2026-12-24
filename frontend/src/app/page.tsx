@@ -19,6 +19,8 @@ import {
 import { GarmentImage } from '@/components/ui/GarmentImage';
 import { useAuth } from '@/lib/context/AuthContext';
 import { listWardrobeItems } from '@/api/wardrobe.api';
+import { DemoButton } from '@/components/landing/DemoButton';
+import { LandingSections } from '@/components/landing/LandingSections';
 import { DemoBanner } from '@/components/layout/DemoBanner';
 import { seasonNow } from '@/lib/season';
 import type { WardrobeItem } from '@/lib/types';
@@ -41,7 +43,7 @@ function weatherCondition(code: number): string {
 
 export default function HomePage() {
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, isLoading } = useAuth();
 
   const [items, setItems] = useState<WardrobeItem[]>([]);
   const [loadingItems, setLoadingItems] = useState(true);
@@ -199,20 +201,35 @@ export default function HomePage() {
               Charis builds outfits from clothes you have, shows them on you,
               and tells you when that new jacket isn&apos;t worth buying.
             </p>
-            <div className="flex gap-4 pt-2 flex-wrap">
-              <button
-                className="px-8 py-4 bg-[#380208] text-white rounded-lg font-semibold text-sm transition-all hover:-translate-y-0.5 shadow-lg shadow-[#380208]/25"
-                onClick={() => router.push('/fitting-room')}
-              >
-                Try an outfit on
-              </button>
-              <button
-                className="px-8 py-4 border border-[#867272]/40 text-[#1e1b18] rounded-lg font-medium text-sm transition-all hover:border-[#380208] hover:-translate-y-0.5 bg-transparent"
-                onClick={() => router.push('/styling')}
-              >
-                Plan today&apos;s look
-              </button>
-            </div>
+            {session ? (
+              <div className="flex gap-4 pt-2 flex-wrap">
+                <button
+                  className="px-8 py-4 bg-[#380208] text-white rounded-lg font-semibold text-sm transition-all hover:-translate-y-0.5 shadow-lg shadow-[#380208]/25"
+                  onClick={() => router.push('/fitting-room')}
+                >
+                  Try an outfit on
+                </button>
+                <button
+                  className="px-8 py-4 border border-[#867272]/40 text-[#1e1b18] rounded-lg font-medium text-sm transition-all hover:border-[#380208] hover:-translate-y-0.5 bg-transparent"
+                  onClick={() => router.push('/styling')}
+                >
+                  Plan today&apos;s look
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-4 pt-2 flex-wrap items-start">
+                <DemoButton
+                  className="px-8 py-4 bg-[#380208] text-white rounded-lg font-semibold text-sm shadow-lg shadow-[#380208]/25"
+                  note="A full wardrobe, no sign-up."
+                />
+                <button
+                  className="px-8 py-4 border border-[#867272]/40 text-[#1e1b18] rounded-lg font-medium text-sm transition-colors hover:border-[#380208]"
+                  onClick={() => router.push('/login')}
+                >
+                  Use my own clothes
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="relative">
@@ -256,6 +273,8 @@ export default function HomePage() {
             </motion.div>
           </div>
         </section>
+
+        {!session && !isLoading && <LandingSections />}
 
         {/* Only for people with a wardrobe to show */}
         {session && (

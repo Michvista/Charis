@@ -12,6 +12,7 @@ Authentication uses JWT unless the endpoint is public. Most private routes expec
 | --- | --- | --- | --- |
 | `GET` | `/auth/health/` | Simple health check for the Django service. | Public |
 | `POST` | `/auth/register/` | Creates a new user and returns profile data plus JWT access/refresh tokens. | Public |
+| `POST` | `/auth/demo/` | Opens a private demo account with a sample wardrobe, wiped after a day. No body needed. | Public |
 | `POST` | `/auth/login/` | Logs a user in and returns JWT access/refresh tokens plus the profile payload. | Public |
 | `POST` | `/auth/token/refresh/` | Exchanges a refresh token for a new access token. | Public |
 | `POST` | `/auth/logout/` | Blacklists the provided refresh token. | Authenticated |

@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { AuthProvider } from '@/lib/context/AuthContext';
+import { KeepAwake } from '@/components/layout/KeepAwake';
 import { ToastProvider } from '@/lib/context/ToastContext';
 import { OutfitsProvider } from '@/lib/context/OutfitsContext';
 
 export const metadata: Metadata = {
-  title: 'Charis — Wardrobe OS',
-  description: 'The premier wardrobe operating system for the meticulous collection.',
+  title: 'Charis: know before you buy',
+  description: 'See clothes on you, with what you already own, before you spend anything.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
+        <KeepAwake />
         <AuthProvider>
           <OutfitsProvider>
             <ToastProvider>{children}</ToastProvider>

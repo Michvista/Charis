@@ -49,6 +49,11 @@ async function visit(path, limitSeconds, expected, act) {
 }
 
 const start = await context.newPage();
+await step('all three servers wake up', 60, async () => {
+  const awake = await (await fetch(`${site}/api/wake`)).json();
+  const asleep = Object.keys(awake).filter((name) => !awake[name]);
+  if (asleep.length) throw new Error(`still asleep: ${asleep.join(', ')}`);
+});
 await step('open the demo', 8, async () => {
   await start.goto(`${site}/login`);
   await start.getByRole('button', { name: 'Try the demo' }).click();

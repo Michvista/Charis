@@ -117,9 +117,8 @@ Render keeps it alive — added in `job-worker/src/index.ts`):
   UV_THREADPOOL_SIZE=128
   ```
 
-> Because the free service sleeps, background jobs (image tagging, AI verdicts,
-> combos) will not process while it is asleep. For always-on jobs you eventually
-> need a paid worker or a cron that wakes it.
+> The free worker sleeps, and jobs in its queue don't wake it. The site calls
+> `/api/wake` whenever someone has it open, which wakes all three servers.
 
 ---
 
@@ -168,7 +167,8 @@ Then confirm:
   wakes on the next request (adds a few seconds).
 - **Free hours**: Render free services have a limited number of runtime hours
   per month.
-- **Worker sleep**: AI jobs stall while the worker dyno is asleep.
+- **Worker sleep**: `/api/wake` handles this while the site is open. Set `JOB_WORKER_URL` on
+  Vercel if your worker isn't at `https://charis-job-worker.onrender.com`.
 - **Upstash quota**: BullMQ polling can burn the free Redis quota; monitor it.
 - **Vercel serverless timeout**: the Groq suggestion route and the `/api/*`
   rewrites run as serverless functions — keep them fast (they are).

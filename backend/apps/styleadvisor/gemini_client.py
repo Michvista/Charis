@@ -33,6 +33,13 @@ def get_genai_client():
         return None
 
 
+def _quick_thinking():
+    """Styling advice doesn't need long reasoning, and people are waiting for it."""
+    from google.genai import types  # type: ignore
+
+    return types.ThinkingConfig(thinking_level="low")
+
+
 def _extract_candidate_text(response: object) -> str:
     if hasattr(response, "text"):
         text = getattr(response, "text", "") or ""
@@ -54,7 +61,9 @@ def generate_gemini_text(model_name: str, prompt: str) -> str:
     client = get_genai_client()
     if client is not None:
         try:
-            response = client.models.generate_content(model=model_name, contents=prompt)
+            response = client.models.generate_content(
+                model=model_name, contents=prompt, config={"thinking_config": _quick_thinking()}
+            )
             text = _extract_candidate_text(response)
             if text:
                 return text
@@ -241,6 +250,7 @@ def generate_gemini_text_with_file_search(
         model=model_name,
         contents=prompt,
         config=types.GenerateContentConfig(
+            thinking_config=_quick_thinking(),
             tools=[
                 types.Tool(
                     file_search=types.FileSearch(

@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 
 const GEMINI_MODEL = "gemini-3.6-flash";
 const GEMINI_PROMPT_SUFFIX = " Return ONLY valid JSON with no markdown.";
@@ -144,6 +144,8 @@ async function generateContentWithRetry(
         ],
         config: {
           responseMimeType: "application/json",
+          // Quick visual checks: long reasoning only adds waiting and cost.
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       });
 

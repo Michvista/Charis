@@ -13,6 +13,7 @@ import { listOccasions, createOccasion, generateCombos, requestVerdict, waitForO
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { seasonNow } from '@/lib/season';
 import { favouriteOutfit } from '@/lib/fitting-room';
 import { GarmentImage } from '@/components/ui/GarmentImage';
 import {
@@ -44,7 +45,7 @@ export default function StylingPage() {
   const [wardrobeItems, setWardrobeItems] = useState<WardrobeItem[]>([]);
   const [occasions, setOccasions] = useState<Occasion[]>([]);
   const [selectedOccasion, setSelectedOccasion] = useState<string>('');
-  const [selectedSeasons, setSelectedSeasons] = useState<string[]>(['Autumn']);
+  const [selectedSeasons, setSelectedSeasons] = useState<string[]>(() => [seasonNow()]);
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   
   // Decluttering Filters for 50+ Wardrobe Items

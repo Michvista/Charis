@@ -20,17 +20,13 @@ import { GarmentImage } from '@/components/ui/GarmentImage';
 import { useAuth } from '@/lib/context/AuthContext';
 import { listWardrobeItems } from '@/api/wardrobe.api';
 import { DemoBanner } from '@/components/layout/DemoBanner';
+import { seasonNow } from '@/lib/season';
 import type { WardrobeItem } from '@/lib/types';
 
 type TodaySuggestion = {
   title: string;
   detail: string;
 };
-
-const SEASON_BY_MONTH = [
-  'Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer',
-  'Summer', 'Summer', 'Autumn', 'Autumn', 'Autumn', 'Winter',
-];
 
 function weatherCondition(code: number): string {
   if (code === 0) return 'clear sky';
@@ -102,8 +98,6 @@ export default function HomePage() {
     setLoadingSuggestion(true);
     try {
       const now = await getWeather().catch(() => null);
-      // Seasons are flipped south of the equator.
-      const month = (new Date().getMonth() + (now && now.latitude < 0 ? 6 : 0)) % 12;
       const res = await fetch('/api/today-suggestion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -111,7 +105,7 @@ export default function HomePage() {
           localTime: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
           celsius: now?.celsius,
           condition: now?.condition,
-          season: SEASON_BY_MONTH[month],
+          season: seasonNow(now?.latitude),
           wardrobe: wardrobe.map((item) => ({ name: item.name, category: item.category })),
         }),
       });

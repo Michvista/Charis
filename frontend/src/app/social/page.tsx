@@ -352,7 +352,7 @@ export default function SocialPage() {
                         session?.user?.username?.[0]?.toUpperCase() ?? 'C'
                       )}
                     </div>
-                    <div className="flex-1 flex flex-col gap-2">
+                    <div className="flex-1 min-w-0 flex flex-col gap-2">
                       <textarea
                         className="w-full border-none outline-none resize-none text-sm text-[#1e1b18] bg-transparent leading-relaxed placeholder:text-[#867272]"
                         placeholder="Share a look, post a new acquisition, or request styling commentary..."
@@ -362,12 +362,12 @@ export default function SocialPage() {
                         required
                       />
                       <div className="flex flex-col gap-2 border-t border-[#d9c1c0]/30 pt-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-[#867272] font-semibold shrink-0">Attach Outfit / Garment:</span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] text-[#867272] font-semibold shrink-0 w-full sm:w-auto">Attach Outfit / Garment:</span>
                           <select
                             value={selectedOutfitId}
                             onChange={(e) => setSelectedOutfitId(e.target.value)}
-                            className="text-xs text-[#1e1b18] bg-[#fbf2ed] border border-[#d9c1c0] rounded-md px-2.5 py-1.5 outline-none cursor-pointer flex-1"
+                            className="text-xs text-[#1e1b18] bg-[#fbf2ed] border border-[#d9c1c0] rounded-md px-2.5 py-1.5 outline-none cursor-pointer flex-1 min-w-0"
                           >
                             <option value="">(Optional: Attach Saved Outfit or Item)</option>
                             <optgroup label="Saved Outfits Archive">

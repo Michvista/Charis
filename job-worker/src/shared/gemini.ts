@@ -1,9 +1,9 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 
-const GEMINI_MODEL = "gemini-3.6-flash";
-// Quotas and outages are per model, so a second one keeps things working.
-const GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_TIMEOUT_MS = 40_000;
+// Tried in order. Quotas and outages are per model, so the next one can still
+// answer. The light model leads: same verdicts in our checks, far less waiting.
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"];
+const GEMINI_TIMEOUT_MS = 20_000;
 const GEMINI_PROMPT_SUFFIX = " Return ONLY valid JSON with no markdown.";
 
 type GeminiImagePart = {
@@ -138,22 +138,12 @@ async function imageUrlToPart(imageUrl: string): Promise<GeminiImagePart | null>
   return null;
 }
 
-async function generateContentWithRetry(
-  parts: Array<{ text: string } | GeminiImagePart>,
-): Promise<string> {
-  const MAX_ATTEMPTS = 3;
-  let model = GEMINI_MODEL;
-
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+async function generateContent(parts: Array<{ text: string } | GeminiImagePart>): Promise<string> {
+  for (const model of GEMINI_MODELS) {
     try {
       const response = await ai.models.generateContent({
         model,
-        contents: [
-          {
-            role: "user",
-            parts,
-          },
-        ],
+        contents: [{ role: "user", parts }],
         config: {
           responseMimeType: "application/json",
           httpOptions: { timeout: GEMINI_TIMEOUT_MS },
@@ -161,38 +151,14 @@ async function generateContentWithRetry(
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       });
-
-      if (!response.text) {
-        throw new Error("Gemini returned an empty response");
-      }
-
-      return response.text;
+      if (response.text) return response.text;
+      console.warn(`[gemini] ${model} returned an empty response`);
     } catch (error) {
-      const err = error as { status?: number; code?: string; message?: string };
-      const isTransient =
-        err?.status === 503 ||
-        err?.status === 429 ||
-        err?.code === "ETIMEDOUT" ||
-        err?.code === "ECONNRESET" ||
-        (typeof err?.message === "string" &&
-          /fetch failed|ECONNRESET|ETIMEDOUT/i.test(err.message));
-
-      if (isTransient && attempt < MAX_ATTEMPTS) {
-        if (model !== GEMINI_FALLBACK_MODEL && (err?.status === 429 || err?.status === 503)) {
-          console.warn(`[gemini] ${model} answered ${err.status}, trying ${GEMINI_FALLBACK_MODEL}`);
-          model = GEMINI_FALLBACK_MODEL;
-          continue;
-        }
-        const delayMs = 1500 * attempt; // 1.5s, 3s backoff
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-        continue;
-      }
-
-      throw error;
+      console.warn(`[gemini] ${model} failed:`, error instanceof Error ? error.message.slice(0, 200) : error);
     }
   }
-
-  throw new Error("Gemini request failed after retries");
+  // Shown to people, so it says what to do rather than what broke.
+  throw new Error("Our AI stylist is busy right now. Please try again in a minute.");
 }
 
 export async function callGeminiVision(prompt: string, imageUrls: string[]): Promise<string> {
@@ -225,7 +191,7 @@ export async function callGeminiVision(prompt: string, imageUrls: string[]): Pro
     ...rawParts.map((part, index) => part ?? { text: `(Photo ${index + 1} is unavailable.)` }),
   ];
 
-  return generateContentWithRetry(parts);
+  return generateContent(parts);
 }
 
 export function parseGeminiJson<T>(raw: string): T {

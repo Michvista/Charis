@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-# Quotas and outages are per model, so a second one keeps things working.
-FALLBACK_MODEL = "gemini-3.5-flash-lite"
+# Quotas and outages are per model, so these are tried when the chosen one can't answer.
+FALLBACK_MODELS = ("gemini-3.1-flash-lite", "gemini-3.6-flash")
 
 
 @dataclass
@@ -45,13 +45,14 @@ def _quick_thinking():
 
 
 def _generate(client, model_name: str, **request):
-    """Ask ``model_name``, or the fallback when it is over quota or overloaded."""
-    try:
-        return client.models.generate_content(model=model_name, **request)
-    except Exception as exc:
-        if getattr(exc, "code", None) not in (429, 503) or model_name == FALLBACK_MODEL:
-            raise
-        return client.models.generate_content(model=FALLBACK_MODEL, **request)
+    """Ask ``model_name``, moving to the next model on quota or overload errors."""
+    models = [model_name, *(m for m in FALLBACK_MODELS if m != model_name)]
+    for model in models:
+        try:
+            return client.models.generate_content(model=model, **request)
+        except Exception as exc:
+            if getattr(exc, "code", None) not in (429, 503) or model == models[-1]:
+                raise
 
 
 def _extract_candidate_text(response: object) -> str:

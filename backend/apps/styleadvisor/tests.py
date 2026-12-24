@@ -1,3 +1,6 @@
+from unittest.mock import MagicMock
+from django.test import SimpleTestCase
+from apps.styleadvisor import gemini_client
 import json
 import tempfile
 from pathlib import Path
@@ -210,3 +213,23 @@ class KnowledgeRetrievalTests(TestCase):
     def test_local_fallback_returns_empty_with_no_chunks(self):
         StyleKnowledgeChunk.objects.all().delete()
         self.assertEqual(retrieve_relevant_chunks("beach wedding"), [])
+
+class ModelFallbackTests(SimpleTestCase):
+    class Busy(Exception):
+        code = 503
+
+    def client(self, *results):
+        client = MagicMock()
+        client.models.generate_content.side_effect = results
+        return client
+
+    def test_moves_to_the_next_model_when_one_is_overloaded(self):
+        client = self.client(self.Busy(), "advice")
+        self.assertEqual(gemini_client._generate(client, "gemini-3.5-flash-lite", contents="x"), "advice")
+        used = [call.kwargs["model"] for call in client.models.generate_content.call_args_list]
+        self.assertEqual(used, ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])
+
+    def test_other_errors_are_not_retried(self):
+        client = self.client(ValueError("bad request"))
+        with self.assertRaises(ValueError):
+            gemini_client._generate(client, "gemini-3.5-flash-lite", contents="x")

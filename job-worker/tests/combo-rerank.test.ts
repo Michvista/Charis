@@ -33,13 +33,15 @@ async function main(): Promise<void> {
   assert.deepEqual(slow.map((value) => value.finalScore), [90], "a silent Gemini cannot hold up the looks");
 
   const item = (id: string) => ({ id, category: "top", colorHex: "#000000" });
-  const { prompt: looksPrompt, imageUrls } = describeLooks(
+  const { groups } = describeLooks(
     [{ score: 1, items: [item("x"), item("y")] }, { score: 1, items: [item("x"), item("z")] }],
     new Map([["x", "http://x"], ["y", "http://y"], ["z", "http://z"]]),
     "work",
   );
-  assert.deepEqual(imageUrls, ["http://x", "http://y", "http://z"], "a shared piece is sent once");
-  assert.ok(looksPrompt.includes("Look 2: photos 1, 3"));
+  assert.deepEqual(groups, [
+    { heading: "Look 1:", imageUrls: ["http://x", "http://y"] },
+    { heading: "Look 2:", imageUrls: ["http://x", "http://z"] },
+  ]);
 
   const prompt = taggingPrompt("Loafers", "shoes");
   assert.ok(prompt.includes('"Loafers"') && prompt.includes("SHOES"), "tagging sees the owner's label");

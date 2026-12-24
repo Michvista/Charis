@@ -187,11 +187,34 @@ export async function callGeminiVision(prompt: string, imageUrls: string[]): Pro
 
   const parts: Array<{ text: string } | GeminiImagePart> = [
     { text: `${prompt}${GEMINI_PROMPT_SUFFIX}` },
-    // Say so when a photo is missing, or the numbers of the later ones would shift.
-    ...rawParts.map((part, index) => part ?? { text: `(Photo ${index + 1} is unavailable.)` }),
+    ...imageParts,
   ];
 
   return generateContent(parts);
+}
+
+/** Like callGeminiVision, for several sets of photos, each under its own heading. */
+export async function callGeminiVisionGroups(
+  prompt: string,
+  groups: Array<{ heading: string; imageUrls: string[] }>,
+): Promise<string> {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error("GEMINI_API_KEY is not configured");
+  }
+  const urls = [...new Set(groups.flatMap((group) => group.imageUrls))];
+  const photos = new Map(
+    await Promise.all(urls.map(async (url) => [url, await imageUrlToPart(url)] as const)),
+  );
+  if (![...photos.values()].some(Boolean)) {
+    throw new Error("Could not fetch any outfit images for Gemini vision analysis");
+  }
+  return generateContent([
+    ...groups.flatMap(({ heading, imageUrls }) => [
+      { text: heading },
+      ...imageUrls.map((url) => photos.get(url)).filter((part): part is GeminiImagePart => Boolean(part)),
+    ]),
+    { text: `${prompt}${GEMINI_PROMPT_SUFFIX}` },
+  ]);
 }
 
 export function parseGeminiJson<T>(raw: string): T {

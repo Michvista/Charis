@@ -1,6 +1,6 @@
 import { Worker } from "bullmq";
 import {
-  callGeminiVision,
+  callGeminiVisionGroups,
   parseGeminiJson,
   validateComboVisualResult,
   ValidatedGeminiComboVisualResult,
@@ -39,30 +39,27 @@ const VISUAL_BUDGET_MS = 25_000;
 
 type VisualResults = Map<number, ValidatedGeminiComboVisualResult>;
 
-/** Asks about several looks at once. Shared pieces are only sent one time. */
+/**
+ * Asks about several looks at once. Each look's photos sit under its own heading:
+ * with one shared, numbered set, Gemini mixed up which look it was describing.
+ */
 export function describeLooks(
   combos: GeneratedCombo[],
   imageFor: Map<string, string | undefined>,
   occasion: string,
   season?: string,
-): { prompt: string; imageUrls: string[] } {
-  const imageUrls: string[] = [];
-  const looks = combos.map((combo, index) => {
-    const photos = combo.items.flatMap((item) => {
-      const url = item.imageUrl || imageFor.get(item.id);
-      if (!url) return [];
-      if (!imageUrls.includes(url)) imageUrls.push(url);
-      return [imageUrls.indexOf(url) + 1];
-    });
-    return `Look ${index + 1}: photos ${photos.join(", ")}`;
-  });
+): { prompt: string; groups: Array<{ heading: string; imageUrls: string[] }> } {
   return {
-    imageUrls,
-    prompt: `The attached photos are numbered in order, starting at 1. They make up these outfits for ${occasion}${season ? ` in ${season}` : ""}:
-${looks.join("\n")}
-Judge how each outfit looks as a whole: pattern clashes, colour harmony and overall style. Ignore the background in the photos.
+    groups: combos.map((combo, index) => ({
+      heading: `Look ${index + 1}:`,
+      imageUrls: combo.items
+        .map((item) => item.imageUrl || imageFor.get(item.id))
+        .filter((url): url is string => Boolean(url)),
+    })),
+    prompt: `Above are ${combos.length} separate outfits for ${occasion}${season ? ` in ${season}` : ""}, each shown as photos of its pieces.
+Judge each outfit on its own, without mentioning the others: pattern clashes, colour harmony and overall style. Ignore the background in the photos.
 Return ONLY valid JSON with no markdown, with one entry per look:
-{ "looks": [{ "look": number, "confirmed": boolean, "visualScore": number 0-100, "visualNotes": string, one sentence max }] }`,
+{ "looks": [{ "look": number, "pieces": string, what you see in this look's photos, "confirmed": boolean, "visualScore": number 0-100, "visualNotes": string, one sentence max about those pieces }] }`,
   };
 }
 
@@ -163,8 +160,8 @@ export function startComboWorker(): Worker<ComboJobData> {
         const topCombos = (response.combinations || []).slice(0, 10);
         const imageFor = new Map(wardrobeItems.map((item) => [item.id, item.imageUrl]));
         const reranked = await rerankCombos(topCombos, async (looks) => {
-          const { prompt, imageUrls } = describeLooks(looks, imageFor, occasion, targetSeason);
-          return readLooks(parseGeminiJson(await callGeminiVision(prompt, imageUrls)));
+          const { prompt, groups } = describeLooks(looks, imageFor, occasion, targetSeason);
+          return readLooks(parseGeminiJson(await callGeminiVisionGroups(prompt, groups)));
         });
 
         await sendJson(

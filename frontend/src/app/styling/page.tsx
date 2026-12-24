@@ -63,15 +63,18 @@ export default function StylingPage() {
 
   async function handleGenerateTop10Combos() {
     if (!session?.accessToken) return;
-    if (!canBuildOutfit(selectedItemsList)) {
-      toastError('Not Enough Pieces', 'Select shoes, plus a dress or a top and bottom, to build outfits.');
+    // One piece of each kind only makes one outfit, so look through everything they own instead.
+    const oneOfEach = new Set(selectedItemsList.map((i) => i.category)).size === selectedItemsList.length;
+    const pieces = oneOfEach ? wardrobeItems : selectedItemsList;
+    if (!canBuildOutfit(pieces)) {
+      toastError('Not Enough Pieces', 'You need shoes, plus a dress or a top and bottom, to build outfits.');
       return;
     }
     setGeneratingCombos(true);
     try {
       const { outfitId } = await generateCombos(session.accessToken, {
         occasionId: selectedOccasion || undefined,
-        items: selectedItemsList.map((i) => ({
+        items: pieces.map((i) => ({
           id: i.id,
           category: i.category,
           imageUrl: i.image_url,

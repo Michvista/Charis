@@ -13,6 +13,7 @@ import { listOccasions, createOccasion, generateCombos, requestVerdict, waitForO
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HugeiconsIcon } from '@hugeicons/react';
+import { favouriteOutfit } from '@/lib/fitting-room';
 import { GarmentImage } from '@/components/ui/GarmentImage';
 import {
   SparklesIcon,
@@ -113,10 +114,7 @@ export default function StylingPage() {
       setWardrobeItems(items);
       setOccasions(occ);
       if (items.length) {
-        setSelectedItems(new Set(items.slice(0, 3).map((i) => i.id)));
-      }
-      if (occ.length) {
-        setSelectedOccasion(occ[0].id);
+        setSelectedItems(new Set(favouriteOutfit(items).map((i) => i.id)));
       }
     });
   }, [session]);

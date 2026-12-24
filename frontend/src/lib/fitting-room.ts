@@ -48,6 +48,15 @@ export function leastWornOutfit(items: WardrobeItem[]): WardrobeItem[] {
   return base ? [...base, shoes].filter((piece) => piece !== undefined) : [];
 }
 
+/** Somewhere sensible to start: the most worn top, bottom and shoes, or a dress. */
+export function favouriteOutfit(items: WardrobeItem[]): WardrobeItem[] {
+  const favourite = (category: string) =>
+    items.filter((i) => i.category === category).sort((a, b) => b.times_worn - a.times_worn)[0];
+  const [dress, top, bottom, shoes] = ['dress', 'top', 'bottom', 'shoes'].map(favourite);
+  const base = top && bottom ? [top, bottom] : dress ? [dress] : [top ?? bottom];
+  return [...base, shoes].filter((piece) => piece !== undefined);
+}
+
 /** Shrink a photo in the browser so it uploads quickly and loses its metadata. */
 export async function shrinkPhoto(file: Blob, maxSide = 1600): Promise<Blob> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {

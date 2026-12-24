@@ -87,6 +87,16 @@ class StyleAdvisorServiceTests(TestCase):
         self.assertIn("fabrics.md", result.source_files)
         self.assertEqual(ShoppingSuggestion.objects.count(), 1)
 
+    def test_something_they_own_is_never_suggested(self):
+        owned = {"item_description": "White Linen Shirt", "reason": "Classic.", "priority": "high"}
+        payload = json.loads(self._gemini_payload())
+        payload["suggestions"].insert(0, owned)
+        with patch("apps.styleadvisor.services.get_file_search_store", return_value=None), patch(
+            "apps.styleadvisor.services.retrieve_relevant_chunks", return_value=[],
+        ), patch("apps.styleadvisor.services.generate_gemini_text", return_value=json.dumps(payload)):
+            result = StyleAdvisorService(model_name="any").generate_shopping_suggestions(self.user, self._input())
+        self.assertEqual([s.item_description for s in result.suggestions], ["tan loafers"])
+
     def test_fallback_used_when_file_search_unavailable(self):
         service = StyleAdvisorService(model_name="gemini-3.6-flash")
         with patch("apps.styleadvisor.services.get_file_search_store", return_value=None), patch(

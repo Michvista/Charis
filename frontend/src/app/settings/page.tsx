@@ -147,7 +147,7 @@ export default function SettingsPage() {
                 <textarea
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
-                  placeholder="Share a short summary of your sartorial style philosophy..."
+                  placeholder="A line or two about how you dress"
                   rows={3}
                   className="py-2.5 px-3 border border-[#d9c1c0] rounded-xl bg-transparent text-sm text-[#1e1b18] outline-none focus:border-[#380208] resize-none"
                 />

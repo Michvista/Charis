@@ -121,7 +121,10 @@ def greedy_packing_list(
             event.formality_required,
             ["top", "bottom", "shoes", "outerwear", "accessory"],
         )
+        wearing_dress = False
         for category in categories:
+            if wearing_dress and category in ("top", "bottom"):
+                continue
             item = _pick_for_event(wardrobe_items, used_ids, event, category)
             if item is None:
                 continue
@@ -132,6 +135,7 @@ def greedy_packing_list(
                 }
             )
             used_ids.add(item.id)
+            wearing_dress = wearing_dress or category == "dress"
 
     # 2. Add daywear/travel pieces to cover the days the trip spans beyond the events. 
     if trip is not None and trip.start_date and trip.end_date: 

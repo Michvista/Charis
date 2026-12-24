@@ -79,6 +79,11 @@ export async function completeStyleAdvisor(token: string, data: { occasion_descr
   });
 }
 
+/** The last advice given, so it survives a new browser or device. */
+export async function latestSuggestions(token: string): Promise<StyleAdvisorSuggestion[]> {
+  return requestBackend<StyleAdvisorSuggestion[]>('/styleadvisor/suggestions/latest/', { token });
+}
+
 export type WishlistItem = {
   id: string;
   user: string;

@@ -56,11 +56,11 @@ export default function OutfitsPage() {
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-[#867272]">
               <span className="w-6 h-px bg-[#d9c1c0]" />
-              Outfit Archive
+              Looks you kept
             </div>
             <h1 className="serif text-4xl font-bold text-[#1e1b18] mt-1">Saved Outfits</h1>
             <p className="text-sm text-[#544342] mt-1">
-              {outfits.length} outfit{outfits.length !== 1 ? 's' : ''} archived from your AI verdict sessions.
+              {outfits.length} outfit{outfits.length !== 1 ? 's' : ''} saved.
             </p>
           </div>
 

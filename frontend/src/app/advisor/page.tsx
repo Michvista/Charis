@@ -6,7 +6,7 @@ import { Footer } from '@/components/layout/Footer';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useToast } from '@/lib/context/ToastContext';
-import { completeStyleAdvisor, listWishlist, createWishlistItem, deleteWishlistItem, type WishlistItem } from '@/api/styling.api';
+import { completeStyleAdvisor, latestSuggestions, listWishlist, createWishlistItem, deleteWishlistItem, type WishlistItem } from '@/api/styling.api';
 import { listWardrobeItems, createWardrobeItem } from '@/api/wardrobe.api';
 import { listOccasions } from '@/api/styling.api';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -23,7 +23,7 @@ const PRIORITY_COLOR: Record<string, string> = {
   low: '#867272',
 };
 
-const RETAIL_PARTNERS = [
+const SHOPS = [
   { name: 'FARFETCH', domain: 'farfetch.com' },
   { name: 'SSENSE', domain: 'ssense.com' },
   { name: 'NET-A-PORTER', domain: 'net-a-porter.com' },
@@ -105,6 +105,7 @@ export default function AdvisorPage() {
   // Restore cached advisor suggestions so a closed page doesn't lose results.
   // Expires after an hour; regenerating replaces it.
   useEffect(() => {
+    if (!session?.accessToken) return;
     try {
       const raw = localStorage.getItem(advisorCacheKey());
       if (raw) {
@@ -116,11 +117,16 @@ export default function AdvisorPage() {
         ) {
           setSuggestions(parsed.suggestions);
           setSummary(parsed.summary || '');
+          return;
         } else {
           localStorage.removeItem(advisorCacheKey());
         }
       }
     } catch {}
+    // Nothing recent in this browser: show what the advisor last said, unless new advice beat it here.
+    latestSuggestions(session.accessToken)
+      .then((saved) => setSuggestions((current) => (current.length ? current : saved)))
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
@@ -159,7 +165,7 @@ export default function AdvisorPage() {
         priority: item.priority,
       });
       setWishlist((prev) => [created, ...prev]);
-      toastSuccess('Saved to Wishlist', `"${item.item_description}" saved to your sartorial wishlist.`);
+      toastSuccess('Saved to Wishlist', `"${item.item_description}" saved to your wishlist.`);
     } catch (err) {
       toastError('Wishlist Error', err instanceof Error ? err.message : 'Could not save item.');
     }
@@ -187,7 +193,7 @@ export default function AdvisorPage() {
     try {
       // Build real wardrobe context descriptions from actual items
       const itemDescriptions = wardrobeItems
-        .slice(0, 10)
+        .slice(0, 100)
         .map((i) => `${i.name} (${i.category}${i.primary_color ? ', ' + i.primary_color : ''}${i.formality_level ? ', formality ' + i.formality_level + '/5' : ''})`);
 
       // Find best matching occasion context from styling service
@@ -272,11 +278,11 @@ export default function AdvisorPage() {
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-[#867272]">
                 <span className="w-6 h-px bg-[#d9c1c0]" />
-                RAG Style Intelligence
+                What's missing
               </div>
               <h1 className="serif text-4xl font-bold text-[#1e1b18] mt-1">Style Advisor</h1>
               <p className="text-sm text-[#544342]">
-                AI-powered sartorial recommendations grounded in your personal wardrobe context.
+                Tell it where you're going. It looks at what you own and says what would finish the outfit.
               </p>
             </div>
 
@@ -303,11 +309,10 @@ export default function AdvisorPage() {
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-4 bg-white rounded-2xl border border-[#d9c1c0] shadow-sm">
             <HugeiconsIcon icon={InformationCircleIcon} size={18} className="text-[#380208] shrink-0 mt-0.5" />
             <div className="flex-1 text-xs text-[#544342]">
-              <span className="font-semibold text-[#1e1b18]">RAG-powered Style Advisor: </span>
-              The advisor retrieves curated fashion knowledge from the Charis knowledge base and uses your{' '}
-              <span className="font-bold text-[#380208]">{wardrobeItems.length} garments</span> and{' '}
-              <span className="font-bold text-[#380208]">{occasions.length} occasions</span> as personal
-              context to generate contextual styling gaps and recommendations — not generic advice.
+              <span className="font-semibold text-[#1e1b18]">How it works: </span>
+              It looks up Charis&apos;s own style guides, then checks them against your{' '}
+              <span className="font-bold text-[#380208]">{wardrobeItems.length} garments</span>, so it suggests
+              what you don&apos;t have yet.
               {wardrobeItems.length === 0 && (
                 <span className="text-amber-700 font-semibold"> Add items to your wardrobe library first for personalized results.</span>
               )}
@@ -321,7 +326,7 @@ export default function AdvisorPage() {
               className="flex-1 border-none outline-none text-sm text-[#1e1b18] bg-transparent font-medium placeholder:text-[#867272]"
               value={occasion}
               onChange={(e) => setOccasion(e.target.value)}
-              placeholder="e.g. Formal dinner with gallery opening styling constraints"
+              placeholder="e.g. Birthday dinner with friends"
             />
             <button
               onClick={() => consultAdvisor('ask')}
@@ -346,7 +351,7 @@ export default function AdvisorPage() {
           {(refreshing || asking) && (
             <div className="py-12 flex flex-col items-center gap-4">
               <div className="w-10 h-10 border-2 border-[#380208]/30 border-t-[#380208] rounded-full animate-spin" />
-              <p className="text-sm text-[#544342] font-medium">Retrieving fashion knowledge and consulting the Style Advisor with your {wardrobeItems.length} wardrobe items...</p>
+              <p className="text-sm text-[#544342] font-medium">Looking through your {wardrobeItems.length} pieces...</p>
             </div>
           )}
 
@@ -381,7 +386,7 @@ export default function AdvisorPage() {
                         {s.priority} priority
                       </span>
                       <span className="text-[10px] text-[#867272] uppercase tracking-wider">
-                        {s.occasion_description?.slice(0, 30) || 'Editorial'}
+                        {s.occasion_description?.slice(0, 30) || 'Everyday'}
                       </span>
                     </div>
 
@@ -431,8 +436,8 @@ export default function AdvisorPage() {
                 >
                   <div className="flex justify-between items-center border-b border-[#d9c1c0]/50 pb-4">
                     <div>
-                      <span className="eyebrow">Personal Sourcing</span>
-                      <h2 className="serif text-2xl font-bold text-[#1e1b18]">Sartorial Wishlist</h2>
+                      <span className="eyebrow">Saved for later</span>
+                      <h2 className="serif text-2xl font-bold text-[#1e1b18]">Wishlist</h2>
                     </div>
                     <button onClick={() => setShowWishlistModal(false)} className="text-[#867272] hover:text-[#380208]">
                       <HugeiconsIcon icon={Cancel01Icon} size={20} />
@@ -506,7 +511,7 @@ export default function AdvisorPage() {
                 >
                   <div className="flex justify-between items-center border-b border-[#d9c1c0]/50 pb-4">
                     <div>
-                      <span className="eyebrow">Luxury Sourcing</span>
+                      <span className="eyebrow">Find it</span>
                       <h2 className="serif text-xl font-bold text-[#1e1b18] leading-tight">{activeItem.item_description}</h2>
                     </div>
                     <button onClick={() => setActiveItem(null)} className="text-[#867272] hover:text-[#380208] shrink-0 ml-2">
@@ -516,10 +521,10 @@ export default function AdvisorPage() {
 
                   <p className="text-xs text-[#544342] leading-relaxed">{activeItem.reason}</p>
 
-                  {/* Retail Partner Links */}
+                  {/* Shop search links */}
                   <div className="flex flex-col gap-3">
-                    <span className="eyebrow text-[10px]">Curated Retail Partners (2026)</span>
-                    {RETAIL_PARTNERS.map((store) => (
+                    <span className="eyebrow text-[10px]">Search these shops</span>
+                    {SHOPS.map((store) => (
                       <a
                         key={store.name}
                         href={`https://www.google.com/search?q=${encodeURIComponent(activeItem.item_description + ' ' + store.name)}`}

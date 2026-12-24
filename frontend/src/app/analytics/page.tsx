@@ -100,11 +100,11 @@ export default function AnalyticsPage() {
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-[#867272]">
               <span className="w-6 h-px bg-[#d9c1c0]" />
-              Sartorial Intelligence
+              Your clothes in numbers
             </div>
             <h1 className="serif text-4xl font-bold text-[#1e1b18] mt-1">Wardrobe Intelligence</h1>
             <p className="text-sm text-[#544342]">
-              A quantitative perspective on your collection's value and what you actually wear.
+              What your clothes cost, and what you actually wear.
             </p>
           </div>
 

@@ -1,18 +1,15 @@
-from django.db import transaction
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.wardrobe.models import WardrobeItem
-
-from .algorithms import greedy_packing_list
-from .models import PackingList, PackingListItem, Trip, TripEvent
+from .models import Trip, TripEvent
 from .serializers import (
     PackingListSerializer,
     TripEventSerializer,
     TripSerializer,
 )
+from .services import create_packing_list
 
 
 class TripViewSet(viewsets.ModelViewSet):
@@ -27,25 +24,7 @@ class TripViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["post"], url_path="generate-packing-list")
     def generate_packing_list(self, request, pk=None):
-        trip = self.get_object()
-        trip_events = list(trip.trip_events.all())
-        wardrobe_items = list(
-            WardrobeItem.objects.filter(user=request.user).prefetch_related("seasons")
-        )
-
-        selections = greedy_packing_list(wardrobe_items, trip_events, trip=trip)
-
-        with transaction.atomic():
-            packing_list = PackingList.objects.create(trip=trip)
-            PackingListItem.objects.bulk_create(
-                PackingListItem(
-                    packing_list=packing_list,
-                    wardrobe_item=selection["wardrobe_item"],
-                    covers_event_ids=selection["covers_event_ids"],
-                )
-                for selection in selections
-            )
-
+        packing_list = create_packing_list(self.get_object())
         serializer = PackingListSerializer(packing_list, context={"request": request})
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 

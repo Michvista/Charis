@@ -1,6 +1,8 @@
+import uuid
 from django.core.cache import cache
 from django.utils import timezone
 from apps.accounts import demo
+from apps.social.models import Friendship, OutfitShare
 from apps.wardrobe.models import WardrobeItem
 from typing import cast
 
@@ -115,7 +117,52 @@ class DemoTests(APITestCase):
         past = timezone.now() - demo.DEMO_LIFETIME * 2
         User.objects.filter(pk__in=[old.pk, member.pk]).update(created_at=past)
         demo.remove_expired_demos()
-        self.assertEqual(set(User.objects.values_list("pk", flat=True)), {fresh.pk, member.pk})
+        left = set(User.objects.values_list("pk", flat=True))
+        self.assertNotIn(old.pk, left)
+        self.assertLessEqual({fresh.pk, member.pk}, left)
+
+    def test_sample_people_are_wiped_too(self):
+        demo.create_demo_user()
+        User.objects.update(created_at=timezone.now() - demo.DEMO_LIFETIME * 2)
+        demo.remove_expired_demos()
+        self.assertFalse(User.objects.exists())
+
+    def test_every_page_has_something_on_it(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.open_demo()['tokens']['access']}")
+
+        def rows(path):
+            data = self.client.get(path).data
+            return data["results"] if isinstance(data, dict) and "results" in data else data
+
+        self.assertEqual(len(rows("/api/outfits/")), 3)
+        self.assertEqual(len(rows("/api/styleadvisor/suggestions/latest/")), 3)
+        self.assertEqual(len(rows("/api/styleadvisor/wishlist/")), 1)
+        self.assertEqual(self.client.get("/api/tryon/skipped/").data["count"], 1)
+
+        trip = rows("/api/tripplanner/trips/")[0]
+        packed = trip["packing_lists"][0]["items"]
+        for event in trip["trip_events"]:
+            covering = [item for item in packed if str(event["id"]) in item["covers_event_ids"]]
+            self.assertGreaterEqual(len(covering), 2, event["name"])
+
+    def test_demo_and_real_people_never_see_each_other(self):
+        member = User.objects.create_user(username="real", email="real@example.com", password="pw")
+        OutfitShare.objects.create(user=member, outfit_id=uuid.uuid4(), caption="A real post")
+        visitor = demo.create_demo_user()
+        OutfitShare.objects.create(user=visitor, outfit_id=uuid.uuid4(), caption="A public demo post")
+
+        def feed(user):
+            self.client.force_authenticate(user)
+            return {post["caption"] for post in self.client.get("/api/social/feed/").data}
+
+        self.assertEqual(feed(member), {"A real post"})
+        self.assertNotIn("A real post", feed(visitor))
+
+        # Accepting the open request brings in that person's post.
+        self.assertEqual(len(feed(visitor)), 3)
+        request = Friendship.objects.get(addressee=visitor)
+        self.client.post(f"/api/social/friendships/{request.pk}/accept/")
+        self.assertEqual(len(feed(visitor)), 4)
 
     def test_demo_flag_cannot_be_changed_by_the_user(self):
         user = demo.create_demo_user()

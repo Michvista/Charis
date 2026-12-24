@@ -348,11 +348,11 @@ export default function WardrobePage() {
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-[#867272]">
                 <span className="w-6 h-px bg-[#d9c1c0]" />
-                Personal Archive
+                Everything you own
               </div>
               <h1 className="serif text-4xl font-bold text-[#1e1b18] mt-1">Library</h1>
               <p className="text-sm text-[#544342]">
-                {items.length} {items.length === 1 ? 'item' : 'items'} curated in your collection.
+                {items.length} {items.length === 1 ? 'item' : 'items'} in your wardrobe.
               </p>
             </div>
 

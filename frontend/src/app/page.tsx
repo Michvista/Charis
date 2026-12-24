@@ -18,12 +18,12 @@ import {
 } from '@hugeicons/core-free-icons';
 import { GarmentImage } from '@/components/ui/GarmentImage';
 import { useAuth } from '@/lib/context/AuthContext';
-import { requestBackend } from '@/api/client';
+import { listWardrobeItems } from '@/api/wardrobe.api';
+import { DemoBanner } from '@/components/layout/DemoBanner';
 import type { WardrobeItem } from '@/lib/types';
 
 type TodaySuggestion = {
   title: string;
-  temp: string;
   detail: string;
 };
 
@@ -47,15 +47,11 @@ export default function HomePage() {
   const router = useRouter();
   const { session } = useAuth();
 
-  const [items, setItems] = useState<Array<{ id: string; name: string; brand: string; season: string; category: string; image: string }>>([]);
+  const [items, setItems] = useState<WardrobeItem[]>([]);
   const [loadingItems, setLoadingItems] = useState(true);
-  const [suggestion, setSuggestion] = useState<TodaySuggestion>({
-    title: 'Silk Trench & Tailored Trousers',
-    temp: '70°F',
-    detail: 'Effortless elegance matched for your local climate',
-  });
+  const [suggestion, setSuggestion] = useState<TodaySuggestion | null>(null);
+  const [weather, setWeather] = useState<string | null>(null);
   const [loadingSuggestion, setLoadingSuggestion] = useState(false);
-  const [locationLabel, setLocationLabel] = useState('your location');
 
   // Get coordinates + a human-readable location label (city, region, country).
   // Browser geolocation first for coords; ipwho.is provides the label and a fallback.
@@ -88,109 +84,60 @@ export default function HomePage() {
     return { ...coords, locationLabel };
   };
 
-  // Fetch real temperature via Geolocation / Open-Meteo API
-  const fetchWeatherSuggestion = async () => {
+  const getWeather = async () => {
+    const coords = await getCoordinates();
+    if (!coords) return null;
+    const { latitude, longitude, locationLabel: location } = coords;
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code`
+    );
+    const current = res.ok ? (await res.json()).current : null;
+    if (typeof current?.temperature_2m !== 'number') return null;
+    const celsius = Math.round(current.temperature_2m);
+    setWeather(`${celsius}°C · ${location}`);
+    return { celsius, condition: weatherCondition(current.weather_code ?? 0), latitude };
+  };
+
+  const suggestToday = async (wardrobe: WardrobeItem[]) => {
     setLoadingSuggestion(true);
     try {
-      const coords = await getCoordinates();
-      if (coords) {
-        const { latitude, longitude, locationLabel: label } = coords;
-        setLocationLabel(label);
-        try {
-          const res = await fetch(
-            `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const tempF = Math.round(data.current?.temperature_2m ?? 70);
-            const condition = weatherCondition(data.current?.weather_code ?? 0);
-            const season = SEASON_BY_MONTH[new Date().getMonth()];
-            const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-
-            try {
-              const aiRes = await fetch('/api/today-suggestion', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({
-                      timezone,
-                      currentTime: new Date().toISOString(),
-                      temp: tempF,
-                      condition,
-                      season,
-                      location: label,
-                    }),
-              });
-              const aiData = await aiRes.json();
-              if (aiData?.title && aiData?.temp) {
-                setSuggestion({
-                  title: aiData.title,
-                  temp: aiData.temp,
-                  detail: aiData.detail || 'Curated recommendation',
-                });
-                return;
-              }
-            } catch {}
-
-            // Fallback: temperature-based editorial rule
-            let title = 'Silk Trench & Tailored Trousers';
-            let detail = 'Effortless elegance matched for mild weather.';
-
-            if (tempF > 75) {
-              title = 'Linen Shirt & Wide Trousers';
-              detail = 'Breathable lightweight layers for warm sun.';
-            } else if (tempF < 60) {
-              title = 'Cashmere Knit & Wool Coat';
-              detail = 'Insulating warmth for crisp, chilly air.';
-            }
-
-            setSuggestion({
-              title,
-              temp: `${tempF}°F`,
-              detail,
-            });
-          }
-        } catch {}
-      }
-    } catch {} finally {
+      const now = await getWeather().catch(() => null);
+      // Seasons are flipped south of the equator.
+      const month = (new Date().getMonth() + (now && now.latitude < 0 ? 6 : 0)) % 12;
+      const res = await fetch('/api/today-suggestion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          localTime: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+          celsius: now?.celsius,
+          condition: now?.condition,
+          season: SEASON_BY_MONTH[month],
+          wardrobe: wardrobe.map((item) => ({ name: item.name, category: item.category })),
+        }),
+      });
+      if (res.ok) setSuggestion(await res.json());
+    } catch {
+      // The card just stays as it was.
+    } finally {
       setLoadingSuggestion(false);
     }
   };
 
   useEffect(() => {
-    fetchWeatherSuggestion();
-
-    // Fetch user's real recent wardrobe items
-    if (session?.accessToken) {
-      setLoadingItems(true);
-      requestBackend<any>('/wardrobe/items/?ordering=-created_at&page_size=3', {
-        token: session.accessToken,
-      })
-        .then((res) => {
-          const list: WardrobeItem[] = Array.isArray(res) ? res : res?.results ?? [];
-          if (list.length > 0) {
-            setItems(
-              list.slice(0, 3).map((item) => ({
-                id: item.id,
-                name: item.name,
-                brand: item.brand || '',
-                season: item.seasons[0]?.name ?? '',
-                category: item.category,
-                image: item.image_url || '',
-              }))
-            );
-          } else {
-            setItems([]);
-          }
-        })
-        .catch(() => {
-          setItems([]);
-        })
-        .finally(() => {
-          setLoadingItems(false);
-        });
-    } else {
+    if (!session?.accessToken) {
       setLoadingItems(false);
+      suggestToday([]);
+      return;
     }
+    setLoadingItems(true);
+    listWardrobeItems(session.accessToken)
+      .catch(() => [])
+      .then((items) => {
+        setItems(items);
+        setLoadingItems(false);
+        return suggestToday(items);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
   return (
@@ -218,7 +165,7 @@ body: JSON.stringify({
             <HugeiconsIcon icon={UserGroupIcon} size={16} /> Lookbook
           </button>
           <button onClick={() => router.push('/analytics')} className="hover:text-[#380208] transition-colors flex items-center gap-1.5">
-            <HugeiconsIcon icon={Analytics01Icon} size={16} /> Intelligence
+            <HugeiconsIcon icon={Analytics01Icon} size={16} /> Analytics
           </button>
         </nav>
 
@@ -228,7 +175,7 @@ body: JSON.stringify({
               onClick={() => router.push('/wardrobe')}
               className="px-5 py-2 bg-[#380208] text-white text-xs font-semibold uppercase tracking-wider rounded-lg transition-transform hover:-translate-y-0.5 shadow-md shadow-[#380208]/20"
             >
-              Enter Workspace →
+              My wardrobe
             </button>
           ) : (
             <button
@@ -243,6 +190,7 @@ body: JSON.stringify({
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 md:px-12 py-12 flex flex-col gap-20">
+        <DemoBanner className="-mb-10" />
         {/* Hero Section */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center min-h-[460px]">
           <div className="flex flex-col gap-6">
@@ -277,7 +225,7 @@ body: JSON.stringify({
             <div className="rounded-2xl overflow-hidden aspect-[4/3] shadow-2xl shadow-[#590713]/15">
               <img
                 src="https://images.unsplash.com/photo-1558769132-cb1aea458c5e?w=1080&q=90"
-                alt="Curated high-fashion collection"
+                alt="A rail of clothes"
                 className="w-full h-full object-cover object-center"
               />
             </div>
@@ -293,20 +241,24 @@ body: JSON.stringify({
                   <HugeiconsIcon icon={SparklesIcon} size={12} className="text-[#380208]" /> Today's Suggestion
                 </span>
                 <button
-                  onClick={fetchWeatherSuggestion}
+                  onClick={() => suggestToday(items)}
                   disabled={loadingSuggestion}
-                  title="Refresh Local Weather Suggestion"
+                  title="Suggest something else"
                   className="text-[#867272] hover:text-[#380208] transition-colors p-1"
                 >
                   <HugeiconsIcon icon={RefreshIcon} size={12} className={loadingSuggestion ? 'animate-spin' : ''} />
                 </button>
               </div>
-              <p className="serif text-xl font-semibold text-[#1e1b18] leading-snug">{suggestion.title}</p>
-              {suggestion.detail && <p className="text-xs text-[#544342] leading-normal">{suggestion.detail}</p>}
-              <div className="flex items-center gap-2 text-xs font-medium text-[#380208] bg-[#fbf2ed] px-2.5 py-1.5 rounded-md w-fit mt-1">
-                <HugeiconsIcon icon={ThermometerIcon} size={14} />
-                <span>{suggestion.temp} · {locationLabel}</span>
-              </div>
+              <p className="serif text-xl font-semibold text-[#1e1b18] leading-snug">
+                {suggestion?.title ?? (loadingSuggestion ? 'Checking the weather...' : 'No suggestion right now')}
+              </p>
+              {suggestion?.detail && <p className="text-xs text-[#544342] leading-normal">{suggestion.detail}</p>}
+              {weather && (
+                <div className="flex items-center gap-2 text-xs font-medium text-[#380208] bg-[#fbf2ed] px-2.5 py-1.5 rounded-md w-fit mt-1">
+                  <HugeiconsIcon icon={ThermometerIcon} size={14} />
+                  <span>{weather}</span>
+                </div>
+              )}
             </motion.div>
           </div>
         </section>
@@ -315,7 +267,7 @@ body: JSON.stringify({
         <section className="flex flex-col gap-8">
           <div className="flex justify-between items-end border-b border-[#d9c1c0]/40 pb-4">
             <div>
-              <span className="eyebrow text-[#867272]">Latest Archives</span>
+              <span className="eyebrow text-[#867272]">Your wardrobe</span>
               <h2 className="serif text-3xl md:text-4xl font-semibold text-[#1e1b18] mt-1">Recent Additions</h2>
             </div>
             <button
@@ -333,7 +285,7 @@ body: JSON.stringify({
           ) : items.length === 0 ? (
             <div className="py-12 bg-white/60 border border-dashed border-[#d9c1c0] rounded-2xl flex flex-col items-center justify-center text-center p-8">
               <p className="serif text-xl font-semibold text-[#1e1b18]">No garments added to your library yet</p>
-              <p className="text-xs text-[#544342] mt-1 mb-4">Curate your wardrobe to see your recent additions here.</p>
+              <p className="text-xs text-[#544342] mt-1 mb-4">Add a few pieces to see them here.</p>
               <button
                 onClick={() => router.push('/wardrobe')}
                 className="px-5 py-2.5 bg-[#380208] text-white rounded-lg text-xs font-semibold uppercase tracking-wider hover:bg-[#54161b] flex items-center gap-1.5 shadow-md"
@@ -343,7 +295,7 @@ body: JSON.stringify({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {items.map((item, i) => (
+              {items.slice(0, 3).map((item, i) => (
                 <motion.div
                   key={item.id}
                   className="cursor-pointer flex flex-col gap-3 group"
@@ -354,7 +306,7 @@ body: JSON.stringify({
                 >
                   <div className="relative rounded-xl overflow-hidden aspect-[3/4] bg-[#f5ece7] shadow-md transition-all duration-300 group-hover:-translate-y-1.5 group-hover:shadow-xl">
                     <GarmentImage
-                      src={item.image}
+                      src={item.image_url}
                       width={400}
                       alt={item.name}
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -368,7 +320,7 @@ body: JSON.stringify({
                       {item.name}
                     </h3>
                     <p className="text-xs text-[#544342]">
-                      {[item.brand, item.season].filter(Boolean).join(' • ')}
+                      {[item.brand, item.seasons[0]?.name].filter(Boolean).join(' • ')}
                     </p>
                   </div>
                 </motion.div>

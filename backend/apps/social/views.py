@@ -39,26 +39,27 @@ def _accepted_friend_ids(user):
     return friend_ids
 
 
+def _shares_for(user):
+    """Posts this person may see. Demo accounts and real people never see each other's."""
+    allowed = Q(user=user) | Q(
+        visibility=OutfitShare.Visibility.FRIENDS, user_id__in=_accepted_friend_ids(user)
+    )
+    if not user.is_demo:
+        allowed |= Q(visibility=OutfitShare.Visibility.PUBLIC, user__is_demo=False)
+    return (
+        OutfitShare.objects.filter(allowed)
+        .select_related("user")
+        .prefetch_related("comments__user", "votes")
+        .distinct()
+    )
+
+
 class OutfitShareViewSet(viewsets.ModelViewSet):
     serializer_class = OutfitShareSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user
-        friend_ids = _accepted_friend_ids(user)
-        return (
-            OutfitShare.objects.filter(
-                Q(user=user)
-                | Q(visibility=OutfitShare.Visibility.PUBLIC)
-                | (
-                    Q(visibility=OutfitShare.Visibility.FRIENDS)
-                    & Q(user_id__in=friend_ids)
-                )
-            )
-            .select_related("user")
-            .prefetch_related("comments__user", "votes")
-            .distinct()
-        )
+        return _shares_for(self.request.user)
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -109,19 +110,10 @@ class OutfitShareFeedView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        friend_ids = _accepted_friend_ids(request.user)
         shares = (
-            OutfitShare.objects.filter(
-                Q(visibility=OutfitShare.Visibility.PUBLIC)
-                | (
-                    Q(visibility=OutfitShare.Visibility.FRIENDS)
-                    & Q(user_id__in=friend_ids)
-                )
-            )
-            .select_related("user")
-            .prefetch_related("comments__user", "votes")
-            .order_by("-shared_at")
-            .distinct()[:FEED_LIMIT]
+            _shares_for(request.user)
+            .exclude(visibility=OutfitShare.Visibility.LINK_ONLY)
+            .order_by("-shared_at")[:FEED_LIMIT]
         )
         shares = list(shares)
         outfits = Outfit.objects.filter(outfit_id__in=[share.outfit_id for share in shares])

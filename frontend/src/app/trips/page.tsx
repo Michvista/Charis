@@ -260,7 +260,7 @@ export default function TripsPage() {
         const updatedTrip = { ...selectedTrip, packing_lists: [list] };
         setSelectedTrip(updatedTrip);
         setTrips((prev) => prev.map((t) => (t.id === selectedTrip.id ? updatedTrip : t)));
-        toastSuccess('Packing List Generated', 'Packing algorithm optimized capsule items for all events.');
+        toastSuccess('Packing List Generated', 'Every event has something to wear.');
       }
     } catch (err) {
       toastError('Packing List Failed', err instanceof Error ? err.message : 'Could not generate packing list.');
@@ -285,11 +285,11 @@ export default function TripsPage() {
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-[#867272]">
                 <span className="w-6 h-px bg-[#d9c1c0]" />
-                Travel Capsule Intelligence
+                Pack less
               </div>
               <h1 className="serif text-4xl font-bold text-[#1e1b18] mt-1">Trip Planner</h1>
               <p className="text-sm text-[#544342]">
-                Click any trip to inspect itinerary events and assigned packing capsule items.
+                Add what you're doing each day. Charis packs the right clothes for it.
               </p>
             </div>
 
@@ -310,7 +310,7 @@ export default function TripsPage() {
             <div className="py-12 bg-white/60 border border-dashed border-[#d9c1c0] rounded-2xl flex flex-col items-center justify-center text-center p-8">
               <HugeiconsIcon icon={Luggage01Icon} size={36} className="text-[#d9c1c0] mb-3" />
               <p className="serif text-xl font-semibold text-[#1e1b18]">No trips planned yet</p>
-              <p className="text-xs text-[#544342] mt-1 mb-4">Plan your first editorial travel capsule.</p>
+              <p className="text-xs text-[#544342] mt-1 mb-4">Add your first trip.</p>
               <button
                 onClick={() => setShowTripModal(true)}
                 className="px-5 py-2.5 bg-[#380208] text-white rounded-lg text-xs font-semibold uppercase tracking-wider hover:bg-[#54161b] flex items-center gap-1.5"
@@ -400,13 +400,13 @@ export default function TripsPage() {
                           onClick={() => handleGeneratePacking(false)}
                           disabled={generatingNew}
                         >
-                          <HugeiconsIcon icon={SparklesIcon} size={14} /> {generatingNew ? 'Optimizing...' : 'Generate Packing List'}
+                          <HugeiconsIcon icon={SparklesIcon} size={14} /> {generatingNew ? 'Packing...' : 'Generate Packing List'}
                         </button>
                       </div>
                     </div>
 
                     <div className="flex justify-between items-center">
-                      <h3 className="serif text-2xl font-semibold text-[#1e1b18]">Events & Assigned Pieces</h3>
+                      <h3 className="serif text-2xl font-semibold text-[#1e1b18]">Plans and outfits</h3>
                       <span className="text-xs text-[#867272]">{selectedTrip.trip_events?.length || 0} Events Scheduled</span>
                     </div>
 
@@ -454,7 +454,7 @@ export default function TripsPage() {
 
                                 {assignedItems.length > 0 ? (
                                   <div className="flex flex-col gap-2">
-                                    <span className="eyebrow text-[10px]">Assigned Capsule Pieces</span>
+                                    <span className="eyebrow text-[10px]">What to wear</span>
                                     <div className="flex gap-2.5 flex-wrap">
                                       {assignedItems.map((pi) => (
                                         <div key={pi.id} className="flex items-center gap-2.5 p-2 bg-[#fbf2ed] rounded-xl border border-[#d9c1c0]/40 min-w-0">
@@ -477,7 +477,7 @@ export default function TripsPage() {
                                 ) : (
                                   <div className="flex items-center gap-3 p-3 bg-[#fbf2ed] rounded-xl border border-dashed border-[#d9c1c0]/40 text-xs text-[#867272]">
                                     <HugeiconsIcon icon={PackageIcon} size={14} className="text-[#d9c1c0]" />
-                                    Generate packing list to assign capsule pieces
+                                    Generate a packing list to see what to wear
                                   </div>
                                 )}
                               </div>
@@ -590,7 +590,7 @@ export default function TripsPage() {
                     </div>
                     <div className="flex flex-col gap-1.5">
                       <label className="text-xs font-semibold text-[#544342]">Description</label>
-                      <textarea value={tripDesc} onChange={(e) => setTripDesc(e.target.value)} placeholder="Describe this travel capsule..." rows={2} className="py-2 border-b border-[#d9c1c0] bg-transparent text-sm text-[#1e1b18] outline-none focus:border-[#380208] resize-none" />
+                      <textarea value={tripDesc} onChange={(e) => setTripDesc(e.target.value)} placeholder="Anything to remember?" rows={2} className="py-2 border-b border-[#d9c1c0] bg-transparent text-sm text-[#1e1b18] outline-none focus:border-[#380208] resize-none" />
                     </div>
                     <button type="submit" disabled={creatingTrip} className="w-full py-3.5 bg-[#380208] text-white rounded-lg text-xs font-semibold uppercase tracking-wider hover:bg-[#54161b] transition-all disabled:opacity-50 mt-2">
                       {creatingTrip ? 'Creating...' : 'Create Trip →'}

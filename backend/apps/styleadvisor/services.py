@@ -67,7 +67,8 @@ class StyleAdvisorService:
             "- Do not invent facts when the retrieved knowledge provides the answer.\n"
             "- Consider the user's actual wardrobe items and the occasion's formality.\n"
             "- Clearly distinguish what the user already owns, what is missing, and what you recommend.\n"
-            "- Do not recommend an item the user already owns unless there is a specific reason to.\n"
+            "- Every suggestion is something to buy. Never suggest a piece from their wardrobe, or one "
+            "much like it; name those pieces in the summary instead.\n"
             "- Prioritize missing pieces that complete the look for this specific occasion.\n\n"
             "## Response depth\n"
             "- Write like a stylist talking to a client: warm, specific and brief.\n"
@@ -192,11 +193,18 @@ class StyleAdvisorService:
         suggestions = payload.get("suggestions", [])
         if not isinstance(suggestions, list):
             raise ValueError("Gemini response missing suggestions list.")
+        # The app describes a piece as "Black mules (shoes, #17181c)": compare the name only.
+        owned = {
+            description.split(" (")[0].strip().lower()
+            for description in input_data.current_item_descriptions
+        }
 
         saved_suggestions: list[ShoppingSuggestion] = []
         with transaction.atomic():
             for suggestion in suggestions:
                 if not isinstance(suggestion, dict):
+                    continue
+                if str(suggestion.get("item_description", "")).strip().lower() in owned:
                     continue
 
                 priority = str(suggestion.get("priority", "low")).strip().lower()

@@ -65,10 +65,11 @@ class KnowledgeUploadSerializer(serializers.Serializer):
 
 
 class StyleCompleteSerializer(serializers.Serializer):
-    occasion_description = serializers.CharField()
+    occasion_description = serializers.CharField(max_length=1000)
     occasion_formality = serializers.IntegerField(min_value=1, max_value=5)
     current_item_descriptions = serializers.ListField(
-        child=serializers.CharField(),
+        child=serializers.CharField(max_length=300),
         allow_empty=True,
+        max_length=100,
     )
     occasion_id = serializers.UUIDField(required=False, allow_null=True)

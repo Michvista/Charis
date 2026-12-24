@@ -266,6 +266,7 @@ export default function SocialPage() {
       const updated = await respondToFriendship(session.accessToken, request.id, answer);
       setFriendships((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
       toastSuccess(answer === 'accept' ? 'Connected' : 'Request Declined', request.requester_name ?? '');
+      if (answer === 'accept') await loadData(); // their friends-only posts are visible now
     } catch (err) {
       toastError('Something Went Wrong', err instanceof Error ? err.message : 'Please try again.');
     }
@@ -275,6 +276,7 @@ export default function SocialPage() {
     (f) => f.status === 'pending' && f.addressee === session?.user?.id
   );
   const connections = friendships.filter((f) => f.status === 'accepted');
+  const isConnected = (userId: string) => connections.some((f) => f.requester === userId || f.addressee === userId);
 
   // Unique poster users from feed (for discovery sidebar)
   const feedUsers = Array.from(
@@ -304,11 +306,11 @@ export default function SocialPage() {
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-[#867272]">
                 <span className="w-6 h-px bg-[#d9c1c0]" />
-                Editorial Community
+                Community
               </div>
               <h1 className="serif text-4xl font-bold text-[#1e1b18] mt-1">The Lookbook</h1>
               <p className="text-sm text-[#544342] mt-1">
-                A curated stream of capsule wardrobes and aesthetic commentary.
+                See what other people do with clothes they already own.
               </p>
             </div>
 
@@ -446,7 +448,7 @@ export default function SocialPage() {
                               }`}
                             >
                               <HugeiconsIcon icon={UserAdd01Icon} size={14} />
-                              {requestedFriends.has(share.user || '') ? 'Requested' : 'Connect'}
+                              {isConnected(share.user || '') ? 'Connected' : requestedFriends.has(share.user || '') ? 'Requested' : 'Connect'}
                             </button>
                           ) : (
                             <div className="flex items-center gap-1">
@@ -547,7 +549,7 @@ export default function SocialPage() {
               {/* Sidebar — Real Community Users */}
               <div className="sticky top-6 flex flex-col gap-5">
                 <div className="bg-white rounded-2xl p-5 border border-[#d9c1c0] shadow-sm flex flex-col gap-4">
-                  <h3 className="eyebrow">Active Curators</h3>
+                  <h3 className="eyebrow">People</h3>
                   {feedUsers.length === 0 ? (
                     <p className="text-xs text-[#867272] italic">Other users' posts will appear here once they join the community.</p>
                   ) : (
@@ -568,7 +570,7 @@ export default function SocialPage() {
                               : 'border-[#d9c1c0] hover:border-[#380208] hover:bg-[#380208] hover:text-white'
                           }`}
                         >
-                          {requestedFriends.has(u.userId) ? '✓ Requested' : 'Follow'}
+                          {isConnected(u.userId) ? '✓ Connected' : requestedFriends.has(u.userId) ? '✓ Requested' : 'Connect'}
                         </button>
                       </div>
                     ))

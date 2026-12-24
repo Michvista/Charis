@@ -20,13 +20,14 @@ from apps.tryon.models import TryOn
 from apps.tryon.services import delete_look
 from apps.wardrobe.models import Season, WardrobeItem, WearLog
 
+from .demo_story import fill_story
 from .models import User
 
 logger = logging.getLogger("accounts")
 
 DEMO_LIFETIME = timedelta(hours=24)
 OWNED_FOR = timedelta(days=120)  # long enough for "how often do you wear these?"
-CLEANUP_BATCH = 20
+CLEANUP_BATCH = 60  # each demo is three accounts: the visitor and two sample people
 
 
 class Sample(NamedTuple):
@@ -81,14 +82,17 @@ def create_demo_user() -> User:
     remove_expired_demos()
     handle = f"demo_{uuid.uuid4().hex[:12]}"
     with transaction.atomic():
-        user = User(username=handle, email=f"{handle}@demo.invalid", is_demo=True)
+        user = User(
+            username=handle, email=f"{handle}@demo.invalid", is_demo=True,
+            bio="Trying to wear what I already own before buying anything new.",
+        )
         user.set_unusable_password()
         user.save()
-        _fill_wardrobe(user)
+        fill_story(user, _fill_wardrobe(user))
     return user
 
 
-def _fill_wardrobe(user: User) -> None:
+def _fill_wardrobe(user: User) -> list[WardrobeItem]:
     now = timezone.now()
     seasons = {name: Season.objects.get_or_create(name=name)[0] for name, _ in Season.SEASON_CHOICES}
     items = WardrobeItem.objects.bulk_create(
@@ -116,6 +120,7 @@ def _fill_wardrobe(user: User) -> None:
         for position, item in enumerate(items)
         for n in range(item.times_worn)
     )
+    return items
 
 
 def remove_expired_demos() -> None:

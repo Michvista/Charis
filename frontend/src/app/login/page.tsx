@@ -3,21 +3,22 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/context/AuthContext';
-import { login, register } from '@/api/auth.api';
+import { login, register, startDemo } from '@/api/auth.api';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ViewIcon, ViewOffIcon, AlertCircleIcon, CheckmarkCircle02Icon } from '@hugeicons/core-free-icons';
 
 export default function LoginPage() {
   const [tab, setTab] = useState<'signin' | 'register'>('signin');
-  const [email, setEmail] = useState('editor@example.com');
-  const [username, setUsername] = useState('editor');
-  const [password, setPassword] = useState('Password123!');
-  const [passwordConfirm, setPasswordConfirm] = useState('Password123!');
+  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
   
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   
   const [loading, setLoading] = useState(false);
+  const [openingDemo, setOpeningDemo] = useState(false);
   const [serverError, setServerError] = useState('');
   const { setSession } = useAuth();
   const router = useRouter();
@@ -67,6 +68,18 @@ export default function LoginPage() {
     }
   }
 
+  async function openDemo() {
+    setOpeningDemo(true);
+    setServerError('');
+    try {
+      setSession(await startDemo());
+      router.push('/fitting-room');
+    } catch {
+      setServerError('The demo could not open. Please try again in a moment.');
+      setOpeningDemo(false);
+    }
+  }
+
   return (
     <div className="min-h-screen grid grid-cols-1 md:grid-cols-2 bg-[#fff8f5]">
       {/* Left: Fashion Photo */}
@@ -92,6 +105,22 @@ export default function LoginPage() {
           <div className="flex flex-col gap-1">
             <span className="serif text-3xl font-bold text-[#380208] tracking-tight">CHARIS</span>
             <span className="text-xs text-[#867272] tracking-widest uppercase">Wardrobe OS</span>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={openDemo}
+              disabled={openingDemo || loading}
+              className="w-full py-4 bg-[#380208] text-white rounded-lg text-sm font-semibold hover:bg-[#54161b] disabled:opacity-60 transition-colors"
+            >
+              {openingDemo ? 'Opening the wardrobe...' : 'Try the demo'}
+            </button>
+            <p className="text-xs text-[#544342]">
+              {openingDemo
+                ? 'The server naps when it is quiet, so this can take up to a minute.'
+                : 'A wardrobe already full of clothes. No sign-up, and it is wiped after a day.'}
+            </p>
           </div>
 
           {/* Tab Switcher */}
@@ -239,12 +268,12 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={loading || !isFormValid}
-              className="w-full py-4 bg-[#380208] text-white rounded-lg text-sm font-semibold tracking-wide transition-all hover:bg-[#54161b] hover:-translate-y-0.5 shadow-md shadow-[#380208]/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
+              disabled={loading || openingDemo || !isFormValid}
+              className="w-full py-4 border border-[#380208] text-[#380208] rounded-lg text-sm font-semibold transition-colors hover:bg-[#fbf2ed] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span className="w-4 h-4 border-2 border-[#380208]/30 border-t-[#380208] rounded-full animate-spin" />
                   {tab === 'signin' ? 'Authenticating...' : 'Creating Account...'}
                 </span>
               ) : tab === 'signin' ? (

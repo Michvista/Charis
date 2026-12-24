@@ -21,6 +21,7 @@ export async function POST(req: Request) {
       location,
     } = body;
     const apiKey = process.env.GROQ_API_KEY;
+    let aiStatus = apiKey ? 'failed' : 'no-key';
 
     if (apiKey) {
       try {
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
           }),
         });
 
+        aiStatus = `http-${groqRes.status}`;
         if (groqRes.ok) {
           const data = await groqRes.json();
           const parsed = JSON.parse(data.choices?.[0]?.message?.content || '{}');
@@ -94,6 +96,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ...fallback,
       source: 'curated-temperature',
+      aiStatus,
     });
   } catch (err) {
     const randomItem = FALLBACK_SUGGESTIONS[Math.floor(Math.random() * FALLBACK_SUGGESTIONS.length)];

@@ -1,19 +1,22 @@
 'use client';
 
 import { useState } from 'react';
-import { checkPurchase, hostShopImage, type PurchaseCheck, type ShopItem } from '@/api/tryon.api';
+import { checkPurchase, hostShopImage, type PurchaseCheck, type PurchaseQuery, type ShopItem } from '@/api/tryon.api';
+import { GarmentImage } from '@/components/ui/GarmentImage';
 import { ITEM_CATEGORIES } from '@/lib/constants';
+import { DEMO_SHOP_ITEM } from '@/lib/demo';
 import { shrinkPhoto } from '@/lib/fitting-room';
 
 type Props = {
   token: string;
-  onReady: (item: ShopItem, check: PurchaseCheck) => void;
+  isDemo?: boolean;
+  onReady: (item: ShopItem, check: PurchaseCheck, query: PurchaseQuery) => void;
 };
 
 const FORMALITY = ['Very casual', 'Casual', 'Smart casual', 'Formal', 'Black tie'];
 const FIELD = 'w-full px-3 py-2.5 border border-[#d9c1c0] rounded-lg text-sm bg-white outline-none focus:border-[#380208]';
 
-export function ShopItemForm({ token, onReady }: Props) {
+export function ShopItemForm({ token, isDemo, onReady }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [link, setLink] = useState('');
   const [name, setName] = useState('');
@@ -29,14 +32,14 @@ export function ShopItemForm({ token, onReady }: Props) {
     setError('');
     try {
       const image = await hostShopImage(token, file ? await shrinkPhoto(file) : link.trim());
-      const check = await checkPurchase(token, {
+      const query = {
         name: name.trim(),
         category,
         color: image.color,
         formality_level: formality,
         ...(price ? { price: Number(price) } : {}),
-      });
-      onReady({ name: name.trim(), category, image_url: image.image_url }, check);
+      };
+      onReady({ name: query.name, category, image_url: image.image_url }, await checkPurchase(token, query), query);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Please try again.');
     } finally {
@@ -44,8 +47,34 @@ export function ShopItemForm({ token, onReady }: Props) {
     }
   }
 
+  async function tryExample() {
+    setBusy(true);
+    setError('');
+    const { image_url, ...query } = DEMO_SHOP_ITEM;
+    try {
+      onReady({ name: query.name, category: query.category, image_url }, await checkPurchase(token, query), query);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Please try again.');
+      setBusy(false);
+    }
+  }
+
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 text-sm">
+      {isDemo && (
+        <button
+          type="button"
+          onClick={tryExample}
+          disabled={busy}
+          className="flex items-center gap-4 p-3 rounded-xl bg-[#fbf2ed] text-left hover:bg-[#f5ece7] disabled:opacity-50 transition-colors"
+        >
+          <GarmentImage src={DEMO_SHOP_ITEM.image_url} alt="" width={48} className="w-12 h-16 rounded-lg object-cover shrink-0" />
+          <span>
+            <span className="block font-semibold text-[#380208]">Check an example</span>
+            <span className="text-[#544342]">Dark wash jeans, $89. Worth it?</span>
+          </span>
+        </button>
+      )}
       <div className="flex flex-col gap-1.5">
         <span className="font-semibold">Product photo</span>
         <label className="flex items-center gap-3 px-3 py-2.5 border border-dashed border-[#d9c1c0] rounded-lg cursor-pointer hover:border-[#380208] focus-within:border-[#380208]">

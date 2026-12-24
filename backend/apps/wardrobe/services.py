@@ -10,6 +10,8 @@ import redis
 import requests
 from django.conf import settings
 
+from .garment_color import garment_color
+
 logger = logging.getLogger(__name__)
 
 
@@ -109,6 +111,21 @@ def _extract_primary_color(response: dict[str, Any]) -> str | None:
     return None
 
 
+def _measure_garment_color(secure_url: str) -> str | None:
+    """Read the garment's colour from a small copy, or None if that isn't possible.
+
+    Cloudinary's own colours describe the whole photo, floor and bedding included.
+    """
+    small = secure_url.replace("/image/upload/", "/image/upload/c_limit,w_240,h_240,f_png/", 1)
+    try:
+        reply = requests.get(small, timeout=10)
+        reply.raise_for_status()
+        return garment_color(reply.content)
+    except (requests.RequestException, OSError, ValueError) as exc:
+        logger.warning("[wardrobe] could not measure garment colour: %s", exc)
+        return None
+
+
 def upload_image_to_cloudinary(source: Any) -> dict[str, str]:
     """Upload an image file or URL to Cloudinary and return the hosted URL plus garment color."""
     response = cloudinary.uploader.upload(source, folder="charis/wardrobe", colors=True)
@@ -117,7 +134,8 @@ def upload_image_to_cloudinary(source: Any) -> dict[str, str]:
         raise ValueError("Cloudinary upload did not return a secure_url")
 
     primary_color = (
-        _extract_garment_color(response)
+        _measure_garment_color(secure_url)
+        or _extract_garment_color(response)
         or _extract_primary_color(response)
         or "#808080"
     )

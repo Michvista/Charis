@@ -17,8 +17,10 @@ from datetime import timedelta
 
 import cloudinary.uploader
 import requests
+from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 
 from .clothsy import ClothsyClient, ClothsyError
@@ -209,7 +211,21 @@ def _reuse(tryon: TryOn, layer: TryOnLayer) -> bool:
     return True
 
 
+def _check_demo_allowance(user) -> None:
+    """Demo accounts are free to open, so their paid renders are capped."""
+    if not user.is_demo:
+        return
+    demos = get_user_model().objects.filter(is_demo=True)
+    used = demos.values_list("tryon_renders", flat=True).get(pk=user.pk)
+    if used >= settings.DEMO_RENDERS_EACH:
+        raise ClothsyError("Demo allowance used.", "DEMO_LIMIT")
+    today = demos.filter(created_at__gt=timezone.now() - timedelta(hours=24))
+    if (today.aggregate(total=Sum("tryon_renders"))["total"] or 0) >= settings.DEMO_RENDERS_PER_DAY:
+        raise ClothsyError("Demo allowance used for today.", "DEMO_BUSY")
+
+
 def _start(tryon: TryOn, layer: TryOnLayer, base: TryOnLayer | None, client: ClothsyClient) -> None:
+    _check_demo_allowance(tryon.user)
     layer.provider_id = client.start_tryon(
         person_image_id=_person_ref(tryon, base, client),
         garment_image_url=layer.garment_url,
@@ -220,6 +236,7 @@ def _start(tryon: TryOn, layer: TryOnLayer, base: TryOnLayer | None, client: Clo
     layer.status = TryOnLayer.Status.PENDING
     layer.started_at = timezone.now()
     layer.save()
+    get_user_model().objects.filter(pk=tryon.user_id).update(tryon_renders=F("tryon_renders") + 1)
 
 
 def _person_ref(tryon: TryOn, base: TryOnLayer | None, client: ClothsyClient) -> str:
@@ -272,6 +289,8 @@ def _finish(tryon: TryOn, code: str = "", message: str = "") -> None:
 
 
 FRIENDLY = {
+    "DEMO_LIMIT": "You've used this demo's try-ons. Create a free account to keep going.",
+    "DEMO_BUSY": "Today's demo try-ons are used up. Create a free account to keep going.",
     "NOT_CONFIGURED": "Virtual try-on isn't set up on this server yet.",
     "INVALID_API_KEY": "Virtual try-on isn't set up correctly on this server.",
     "INSUFFICIENT_CREDITS": "The fitting room is out of try-on credits. Please check back soon.",

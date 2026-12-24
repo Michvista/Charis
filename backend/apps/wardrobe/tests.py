@@ -1,3 +1,9 @@
+import io
+
+from PIL import Image
+from django.test import SimpleTestCase
+from apps.tryon.decision import color_distance
+from apps.wardrobe.garment_color import garment_color
 from django.test import TestCase
 from django.core.management import call_command
 from django.urls import reverse
@@ -7,6 +13,7 @@ from apps.wardrobe.services import upload_image_to_cloudinary
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
+import requests
 from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
@@ -124,8 +131,9 @@ class WardrobeUploadTests(TestCase):
         token = RefreshToken.for_user(self.user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.access_token}")
 
+    @patch("apps.wardrobe.services.requests.get", side_effect=requests.ConnectionError)
     @patch("apps.wardrobe.services.cloudinary.uploader.upload")
-    def test_cloudinary_upload_extracts_primary_color(self, mock_upload):
+    def test_cloudinary_upload_extracts_primary_color(self, mock_upload, _get):
         mock_upload.return_value = {
             "secure_url": "https://res.cloudinary.com/demo/image/upload/v1/shirt.jpg",
             "colors": [["#112233", 45.0], ["#ffffff", 10.0]],
@@ -308,3 +316,32 @@ class WardrobeImageAndSeasonTests(APITestCase):
         response = self.client.patch(self.url, {"season_tags": ["fall", "winter"]}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual({s["name"] for s in response.data["seasons"]}, {"fall", "winter"})
+
+
+class GarmentColorTests(SimpleTestCase):
+    def photo(self, background, garment):
+        image = Image.new("RGB", (300, 400), background)
+        image.paste(garment, (75, 80, 225, 320))
+        buffer = io.BytesIO()
+        image.save(buffer, "PNG")
+        return buffer.getvalue()
+
+    def assertClose(self, found, expected):
+        self.assertLess(color_distance(found, expected), 5, f"{found} is not {expected}")
+
+    def test_the_backdrop_is_ignored(self):
+        for backdrop in ("#4ed484", "#6a161d", "#ffffff", "#d8cec5"):
+            self.assertClose(garment_color(self.photo(backdrop, "#17181c")), "#17181c")
+
+    def test_white_on_white_stays_white(self):
+        self.assertClose(garment_color(self.photo("#ffffff", "#fafafa")), "#fafafa")
+
+    @patch("apps.wardrobe.services.requests.get")
+    @patch("apps.wardrobe.services.cloudinary.uploader.upload")
+    def test_uploads_use_the_garment_not_the_floor(self, upload, get):
+        upload.return_value = {
+            "secure_url": "https://res.cloudinary.com/demo/image/upload/v1/mules.jpg",
+            "colors": [["#4ed484", 60.0]],
+        }
+        get.return_value.content = self.photo("#4ed484", "#17181c")
+        self.assertClose(upload_image_to_cloudinary(b"x")["primary_color"], "#17181c")

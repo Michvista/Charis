@@ -87,3 +87,17 @@ class TryOnLayer(TimeStampedModel):
         constraints = [
             models.UniqueConstraint(fields=["tryon", "position"], name="tryon_layer_position")
         ]
+
+
+class SkippedPurchase(TimeStampedModel):
+    """Something the user decided not to buy after checking it against their wardrobe."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="skipped_purchases"
+    )
+    name = models.CharField(max_length=120)
+    image_url = models.URLField(max_length=1000, blank=True, default="")
+    price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]

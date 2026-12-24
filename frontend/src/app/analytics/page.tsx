@@ -1,12 +1,14 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { Footer } from '@/components/layout/Footer';
 import { AuthGuard } from '@/components/layout/AuthGuard';
 import { useAuth } from '@/lib/context/AuthContext';
 import { fetchAnalyticsOverview } from '@/api/analytics.api';
+import { listSkippedPurchases, type SkippedSummary } from '@/api/tryon.api';
 import { listWardrobeItems } from '@/api/wardrobe.api';
 import { motion } from 'framer-motion';
 import { TrendingUp, BankIcon, PieChart01Icon, Analytics01Icon } from '@hugeicons/core-free-icons';
@@ -50,10 +52,12 @@ function recentWeeks(): Array<{ key: string; label: string }> {
 export default function AnalyticsPage() {
   const { session } = useAuth();
   const [analytics, setAnalytics] = useState<AnalyticsOverview | null>(null);
+  const [skipped, setSkipped] = useState<SkippedSummary | null>(null);
   const [wardrobeItems, setWardrobeItems] = useState<WardrobeItem[]>([]);
 
   useEffect(() => {
     if (!session?.accessToken) return;
+    listSkippedPurchases(session.accessToken).then(setSkipped).catch(() => {});
     Promise.all([
       fetchAnalyticsOverview(session.accessToken).catch(() => null),
       listWardrobeItems(session.accessToken).catch(() => []),
@@ -105,7 +109,7 @@ export default function AnalyticsPage() {
           </div>
 
           {/* Stat Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_1.6fr] gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1.4fr] gap-6">
             <div className="bg-white rounded-2xl p-6 border border-[#d9c1c0] shadow-sm flex flex-col justify-between gap-4">
               <div className="flex justify-between items-center border-b border-[#d9c1c0]/40 pb-3">
                 <span className="eyebrow">Collection Valuation</span>
@@ -123,6 +127,20 @@ export default function AnalyticsPage() {
             </div>
 
             <div className="bg-white rounded-2xl p-6 border border-[#d9c1c0] shadow-sm flex flex-col justify-between gap-4">
+              <span className="eyebrow border-b border-[#d9c1c0]/40 pb-3">Money you didn&apos;t spend</span>
+              <div>
+                <p className="serif text-5xl font-bold text-emerald-900 leading-none">
+                  ${Number(skipped?.total ?? 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                </p>
+                <p className="text-xs text-[#544342] mt-3">
+                  {skipped?.count
+                    ? `${skipped.count} thing${skipped.count === 1 ? '' : 's'} you checked and left in the shop`
+                    : <Link href="/fitting-room" className="underline underline-offset-2">Check something before you buy it</Link>}
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-6 border border-[#d9c1c0] shadow-sm flex flex-col justify-between gap-4 md:col-span-2 xl:col-span-1">
               <span className="eyebrow border-b border-[#d9c1c0]/40 pb-3">Most Worn Piece</span>
               {mostWorn?.times_worn ? (
                 <div className="flex justify-between items-center gap-4">

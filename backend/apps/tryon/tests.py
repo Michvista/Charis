@@ -372,3 +372,51 @@ class DecisionTests(SimpleTestCase):
         )
         made.created_at = timezone.now()
         self.assertIsNone(decision.wears_per_year("top", [made], {1: 4}, date.today()))
+
+
+class DemoAllowanceTests(TryOnTestCase):
+    def setUp(self):
+        super().setUp()
+        self.user.is_demo = True
+        self.user.save()
+
+    @override_settings(DEMO_RENDERS_EACH=1)
+    def test_each_demo_account_has_a_limit(self):
+        fake = FakeClothsy()
+        jeans = self.item("jeans", "bottom")
+        look = self.run_to_end(self.look(jeans, self.item("shirt", "top")), fake)
+        self.assertEqual(len(fake.started), 1)
+        self.assertEqual((look.status, look.error_code), (TryOn.Status.PARTIAL, "DEMO_LIMIT"))
+        # Looks already rendered are free, so they still work.
+        again = self.run_to_end(self.look(jeans), fake)
+        self.assertEqual(again.status, TryOn.Status.SUCCESS)
+
+    @override_settings(DEMO_RENDERS_PER_DAY=2)
+    def test_all_demo_accounts_share_a_daily_limit(self):
+        get_user_model().objects.filter(pk=self.other.pk).update(is_demo=True, tryon_renders=2)
+        look = self.run_to_end(self.look(self.item("jeans", "bottom")), FakeClothsy())
+        self.assertEqual(look.error_code, "DEMO_BUSY")
+
+    @override_settings(DEMO_RENDERS_EACH=0, DEMO_RENDERS_PER_DAY=0)
+    def test_members_are_not_limited(self):
+        get_user_model().objects.filter(pk=self.user.pk).update(is_demo=False)
+        self.user.refresh_from_db()
+        look = self.run_to_end(self.look(self.item("jeans", "bottom")), FakeClothsy())
+        self.assertEqual(look.status, TryOn.Status.SUCCESS)
+
+
+class SkippedPurchaseTests(TryOnTestCase):
+    def test_totals_only_what_this_user_skipped(self):
+        for body in ({"name": "Jeans", "price": "89.50"}, {"name": "Hat"}):
+            self.assertEqual(self.client.post("/api/tryon/skipped/", body, format="json").status_code, 201)
+        summary = self.client.get("/api/tryon/skipped/").data
+        self.assertEqual((summary["count"], summary["total"]), (2, "89.50"))
+
+        jeans = next(i for i in summary["items"] if i["name"] == "Jeans")
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get("/api/tryon/skipped/").data["count"], 0)
+        self.assertEqual(self.client.delete(f"/api/tryon/skipped/{jeans['id']}/").status_code, 404)
+
+    def test_negative_prices_are_refused(self):
+        body = {"name": "Jeans", "price": "-5"}
+        self.assertEqual(self.client.post("/api/tryon/skipped/", body, format="json").status_code, 400)

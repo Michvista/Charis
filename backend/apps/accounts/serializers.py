@@ -10,8 +10,8 @@ class UserSerializer(serializers.ModelSerializer):
     # this serializer is for public user profile data
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'bio', 'avatar_url', 'created_at', 'updated_at']
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        fields = ['id', 'username', 'email', 'bio', 'avatar_url', 'is_demo', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_demo', 'created_at', 'updated_at']
 
 class RegisterSerializer(serializers.ModelSerializer):
     # serializer for handling new user reg

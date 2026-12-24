@@ -544,6 +544,8 @@ Response:
 | `POST` | `/tryon/photos/` | Registers a photo of yourself. Form data: `image`, `consent=true`. Refused with 403 without consent. | Authenticated |
 | `POST` | `/tryon/shop-image/` | Hosts a product photo (`image` file or `image_url`) and returns its main colour. | Authenticated |
 | `POST` | `/tryon/purchase-check/` | Compares a shop item with your wardrobe and returns `buy`, `think` or `skip` with reasons. | Authenticated |
+| `GET` `POST` | `/tryon/skipped/` | Things you decided not to buy, with the money saved. Send `name`, and optionally `image_url` and `price`. | Authenticated |
+| `DELETE` | `/tryon/skipped/{id}/` | Takes one back out of the total. | Authenticated |
 | `POST` | `/tryon/looks/` | Starts a look from up to 4 pieces. | Authenticated |
 | `GET` | `/tryon/looks/{id}/` | Returns the look. Each call also moves it forward, so poll until `status` is not `running`. | Authenticated |
 | `GET` | `/tryon/looks/` | Lists saved looks. | Authenticated |

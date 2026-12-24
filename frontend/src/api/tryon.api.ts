@@ -27,6 +27,12 @@ export type Look = {
 
 export type ShopItem = { name: string; category: string; image_url: string };
 
+export type PurchaseQuery = { name: string; category: string; color: string; formality_level: number; price?: number };
+
+export type SkippedPurchase = { id: string; name: string; image_url: string; price: string | null; created_at: string };
+
+export type SkippedSummary = { count: number; total: string; items: SkippedPurchase[] };
+
 export type PurchaseCheck = {
   verdict: 'buy' | 'think' | 'skip';
   reasons: Array<{ tone: 'good' | 'neutral' | 'bad'; text: string }>;
@@ -53,9 +59,20 @@ export function hostShopImage(token: string, source: Blob | string): Promise<{ i
 
 export function checkPurchase(
   token: string,
-  item: { name: string; category: string; color: string; formality_level: number; price?: number },
+  item: PurchaseQuery,
 ): Promise<PurchaseCheck> {
   return requestBackend('/tryon/purchase-check/', { method: 'POST', token, body: item });
+}
+
+export function skipPurchase(
+  token: string,
+  item: { name: string; image_url: string; price?: number },
+): Promise<SkippedPurchase> {
+  return requestBackend('/tryon/skipped/', { method: 'POST', token, body: item });
+}
+
+export function listSkippedPurchases(token: string): Promise<SkippedSummary> {
+  return requestBackend('/tryon/skipped/', { token });
 }
 
 export function createLook(

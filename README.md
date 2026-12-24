@@ -18,6 +18,10 @@ Most try-on tools show you one garment from one shop. Charis dresses you in a wh
 
 **Buy it or skip it.** Add a jacket from a shop. Charis checks for near-duplicates in your wardrobe, counts the complete outfits it would make with what you own, and works out cost per wear from how often you really wear that kind of piece. The verdict is arithmetic on your own data, and it shows its reasons.
 
+**Count what you didn't spend.** Decide against something and its price goes on a running total in Analytics. Only things you checked and turned down yourself are counted.
+
+**Try it in one click.** "Try the demo" on the login page opens a private wardrobe of 16 pieces with four months of wear history. No sign-up, and it is wiped after a day.
+
 **From any page.** Outfits ranked by the styling engine, saved outfits and wardrobe pieces all have a "See it on me" button. "Pick the pieces I never wear" builds a look from what has been sitting in your closet.
 
 ### How the try-on works
@@ -45,9 +49,13 @@ Charis existed before the hackathon: the wardrobe, outfit engine, trip planner, 
 
 - The fitting room: `backend/apps/tryon/` and `frontend/src/app/fitting-room/`
 - The buy-or-skip check: `backend/apps/tryon/decision.py`
+- The one-click demo wardrobe: `backend/apps/accounts/demo.py`
+- Garment colours read from the garment instead of the floor behind it: `backend/apps/wardrobe/garment_color.py`
 - Dresses, bags and seasons in the outfit engine, which previously only handled separates
 - Public outfit links, incoming friend requests, a privacy page, and "See it on me" across the app
 - Fixes across the older code: expired sessions renew themselves, email addresses are no longer shown to other users, long lists load fully, and placeholder data is gone
+
+The demo clothes are photos from the [clothing dataset](https://github.com/alexeygrigorev/clothing-dataset) by Alexey Grigorev and contributors, released under CC0.
 
 ---
 
@@ -224,6 +232,7 @@ Fill in `.env`. The app starts without any API keys, but:
 | Key | Needed for |
 | --- | --- |
 | `CLOTHSY_API_KEY` | The fitting room |
+| `DEMO_RENDERS_EACH`, `DEMO_RENDERS_PER_DAY` | Optional. Paid try-on renders one demo visitor (4) and all of them together (8) can use a day |
 | `CLOUDINARY_*` | Uploading garment photos and saving looks |
 | `GEMINI_API_KEY` | Photo tagging, AI verdicts, style advisor |
 | `GROQ_API_KEY` | Wording the daily suggestion |

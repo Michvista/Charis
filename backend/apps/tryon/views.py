@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from django.db.models import Count
+from django.db.models import Count, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
@@ -18,10 +18,11 @@ from apps.wardrobe.services import upload_image_to_cloudinary
 from . import decision, services
 from .clothsy import ClothsyError
 from .images import InvalidImage, normalize_photo
-from .models import PersonPhoto, TryOn
+from .models import PersonPhoto, SkippedPurchase, TryOn
 from .serializers import (
     PersonPhotoSerializer,
     PurchaseCheckSerializer,
+    SkippedPurchaseSerializer,
     TryOnCreateSerializer,
     TryOnSerializer,
 )
@@ -139,6 +140,34 @@ class PurchaseCheckView(APIView):
         )
         result["wardrobe_size"] = len(items)
         return Response(result)
+
+
+class SkippedPurchaseViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """What the user chose not to buy, and the money that kept in their pocket."""
+
+    serializer_class = SkippedPurchaseSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return SkippedPurchase.objects.filter(user=self.request.user)
+
+    def list(self, request, *args, **kwargs):
+        skipped = self.get_queryset()
+        return Response(
+            {
+                "count": skipped.count(),
+                "total": f"{skipped.aggregate(total=Sum('price'))['total'] or 0:.2f}",
+                "items": self.get_serializer(skipped[:12], many=True).data,
+            }
+        )
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
 
 
 class TryOnViewSet(

@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from apps.wardrobe.models import WardrobeItem
 
-from .models import PersonPhoto, TryOn, TryOnLayer
+from .models import PersonPhoto, SkippedPurchase, TryOn, TryOnLayer
 from .services import final_layer
 
 AI_LABEL = "AI-generated try-on"
@@ -36,6 +36,14 @@ class PurchaseCheckSerializer(serializers.Serializer):
     price = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=0, required=False, allow_null=True, default=None
     )
+
+
+class SkippedPurchaseSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SkippedPurchase
+        fields = ["id", "name", "image_url", "price", "created_at"]
+        read_only_fields = ["id", "created_at"]
+        extra_kwargs = {"price": {"min_value": 0}}
 
 
 class TryOnLayerSerializer(serializers.ModelSerializer):

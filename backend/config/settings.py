@@ -159,11 +159,16 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": ("rest_framework.throttling.ScopedRateThrottle",),
     "DEFAULT_THROTTLE_RATES": {
         "auth": "20/min",
+        "demo": "60/hour",
         "advisor": "30/hour",
         "tryon": "30/hour",
         "tryon_upload": "40/hour",
     },
 }
+
+# Demo visitors share one small daily allowance of paid try-on renders.
+DEMO_RENDERS_EACH = int(os.getenv("DEMO_RENDERS_EACH", "4"))
+DEMO_RENDERS_PER_DAY = int(os.getenv("DEMO_RENDERS_PER_DAY", "8"))
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),

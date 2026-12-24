@@ -67,6 +67,17 @@ export async function register(
   return session;
 }
 
+/** Open a private sample wardrobe, no sign-up needed. */
+export async function startDemo(): Promise<AuthSession> {
+  const { user, tokens } = await requestBackend<{ user: UserProfile; tokens: { access: string; refresh: string } }>(
+    '/auth/demo/',
+    { method: 'POST' },
+  );
+  const session: AuthSession = { accessToken: tokens.access, refreshToken: tokens.refresh, user };
+  storeSession(session);
+  return session;
+}
+
 export async function logout(accessToken: string, refreshToken: string): Promise<void> {
   try {
     await requestBackend('/auth/logout/', {

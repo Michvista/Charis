@@ -7,6 +7,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework.response import Response
 
+from .demo import create_demo_user
 from .models import User
 from .serializers import RegisterSerializer, CustomTokenObtainPairSerializer, UserSerializer
 
@@ -34,6 +35,21 @@ class RegisterView(APIView):
                 }
             }, status=status.HTTP_201_CREATED)
         return Response(serialiser.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class DemoView(APIView):
+    """Open a private, ready-filled wardrobe without signing up."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "demo"
+
+    def post(self, request):
+        user = create_demo_user()
+        refresh = cast(RefreshToken, RefreshToken.for_user(user))
+        return Response({
+            'user': UserSerializer(user).data,
+            'tokens': {'refresh': str(refresh), 'access': str(refresh.access_token)},
+        }, status=status.HTTP_201_CREATED)
 
 class LoginView(TokenObtainPairView):
     # returns jwt 2 tokens plus the user

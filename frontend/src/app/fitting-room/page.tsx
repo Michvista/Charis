@@ -13,13 +13,16 @@ import { ShopItemForm } from '@/components/fitting-room/ShopItemForm';
 import { useLook } from '@/components/fitting-room/useLook';
 import { listWardrobeItems, logWear } from '@/api/wardrobe.api';
 import {
+  checkPurchase,
   createLook,
   deleteLook,
   listSavedLooks,
   saveLook,
+  skipPurchase,
   uploadPersonPhoto,
   type Look,
   type PurchaseCheck,
+  type PurchaseQuery,
   type ShopItem,
 } from '@/api/tryon.api';
 import { useAuth } from '@/lib/context/AuthContext';
@@ -39,7 +42,7 @@ import type { WardrobeItem } from '@/lib/types';
 
 const SHOP_ID = 'shop';
 type Picked = { id: string; category: string; name: string };
-type Shop = { item: ShopItem; check: PurchaseCheck };
+type Shop = { item: ShopItem; check: PurchaseCheck; query: PurchaseQuery; skipped: boolean };
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Please try again.');
 
@@ -122,6 +125,27 @@ export default function FittingRoomPage() {
   function removeShopItem() {
     setShop(null);
     setPicked(picked.filter((p) => p.id !== SHOP_ID));
+  }
+
+  async function recolorShopItem(color: string) {
+    if (!token || !shop) return;
+    const query = { ...shop.query, color };
+    try {
+      setShop({ ...shop, query, check: await checkPurchase(token, query) });
+    } catch (err) {
+      toastError('Not Updated', errorText(err));
+    }
+  }
+
+  async function skipShopItem() {
+    if (!token || !shop) return;
+    setShop({ ...shop, skipped: true });
+    try {
+      await skipPurchase(token, { name: shop.item.name, image_url: shop.item.image_url, price: shop.query.price });
+    } catch (err) {
+      setShop({ ...shop, skipped: false });
+      toastError('Not Saved', errorText(err));
+    }
   }
 
   function wearTheUnworn() {
@@ -285,12 +309,13 @@ export default function FittingRoomPage() {
                   )}
                 </>
               ) : shop ? (
-                <PurchaseVerdict item={shop.item} check={shop.check} onRemove={removeShopItem} />
+                <PurchaseVerdict {...shop} onRemove={removeShopItem} onRecolor={recolorShopItem} onSkip={skipShopItem} />
               ) : token ? (
                 <ShopItemForm
                   token={token}
-                  onReady={(item, check) => {
-                    setShop({ item, check });
+                  isDemo={session?.user.is_demo}
+                  onReady={(item, check, query) => {
+                    setShop({ item, check, query, skipped: false });
                     pick({ id: SHOP_ID, category: item.category, name: item.name });
                   }}
                 />

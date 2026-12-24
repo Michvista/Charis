@@ -1,6 +1,7 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 
 const GEMINI_MODEL = "gemini-3.6-flash";
+const GEMINI_TIMEOUT_MS = 40_000;
 const GEMINI_PROMPT_SUFFIX = " Return ONLY valid JSON with no markdown.";
 
 type GeminiImagePart = {
@@ -87,6 +88,13 @@ async function downloadImage(
   return { buffer, mimeType };
 }
 
+/** Full-size photos only slow the check down, so ask Cloudinary for a small one. */
+export function smallerCopy(url: string): string {
+  return url.startsWith("https://res.cloudinary.com/")
+    ? url.replace("/image/upload/", "/image/upload/c_limit,w_768,h_768,q_auto,f_jpg/")
+    : url;
+}
+
 /**
  * Fetches a remote wardrobe image and converts it to Gemini inlineData (base64).
  * Tries direct CDN fetch first, then falls back to the Django internal proxy.
@@ -96,6 +104,7 @@ async function imageUrlToPart(imageUrl: string): Promise<GeminiImagePart | null>
     return null;
   }
 
+  imageUrl = smallerCopy(imageUrl);
   const strategies = getImageFetchStrategies();
 
   for (const { viaProxy, label } of strategies) {
@@ -144,6 +153,7 @@ async function generateContentWithRetry(
         ],
         config: {
           responseMimeType: "application/json",
+          httpOptions: { timeout: GEMINI_TIMEOUT_MS },
           // Quick visual checks: long reasoning only adds waiting and cost.
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },

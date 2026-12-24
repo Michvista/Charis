@@ -30,6 +30,15 @@ async function main(): Promise<void> {
   assert.equal(calls, 4, "only the strongest looks cost a Gemini call");
   assert.deepEqual(many.map((value) => value.comboId), ["99", "95", "90", "85", "80", "70"]);
 
+  const slow = await rerankCombos(
+    [90, 80].map((score) => combo(String(score), score)),
+    (value) => value.score === 80
+      ? Promise.resolve({ confirmed: true, visualScore: 100, visualNotes: "Lovely." })
+      : new Promise(() => {}), // never answers
+    50,
+  );
+  assert.deepEqual(slow.map((value) => value.finalScore), [90, 90], "a silent Gemini cannot hold up the looks");
+
   const prompt = taggingPrompt("Loafers", "shoes");
   assert.ok(prompt.includes('"Loafers"') && prompt.includes("SHOES"), "tagging sees the owner's label");
   assert.ok(!taggingPrompt().includes("owner"));

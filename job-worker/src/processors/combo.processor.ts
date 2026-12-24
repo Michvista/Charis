@@ -44,6 +44,8 @@ Return ONLY valid JSON with no markdown:
 const RERANK_CONCURRENCY = 3;
 // Each check is one Gemini call, so only the strongest looks get one.
 const VISUAL_CHECKS = 4;
+// After this long, people get the engine's ranking rather than a spinner.
+const VISUAL_BUDGET_MS = 20_000;
 
 /**
  * Blends the style engine's score with a visual check, a few looks at a time.
@@ -53,16 +55,23 @@ const VISUAL_CHECKS = 4;
 export async function rerankCombos(
   combos: GeneratedCombo[],
   check: (combo: GeneratedCombo) => Promise<ValidatedGeminiComboVisualResult>,
+  budgetMs = VISUAL_BUDGET_MS,
 ): Promise<Array<GeneratedCombo & { finalScore: number }>> {
   const byScore = [...combos].sort((left, right) => Number(right.score) - Number(left.score));
   const queue = byScore.slice(0, VISUAL_CHECKS);
   const unchecked = byScore.slice(VISUAL_CHECKS);
   const reranked: Array<GeneratedCombo & { finalScore: number }> = [];
 
+  let expire: ReturnType<typeof setTimeout> | undefined;
+  const outOfTime = new Promise<never>((_, reject) => {
+    expire = setTimeout(() => reject(new Error("visual checks ran out of time")), budgetMs);
+  });
+  outOfTime.catch(() => {}); // it may fire when nobody is waiting on it
+
   async function drain(): Promise<void> {
     for (let combo = queue.shift(); combo; combo = queue.shift()) {
       try {
-        const visual = await check(combo);
+        const visual = await Promise.race([check(combo), outOfTime]);
         reranked.push({
           ...combo,
           ...visual,
@@ -79,6 +88,7 @@ export async function rerankCombos(
   }
 
   await Promise.all(Array.from({ length: Math.min(RERANK_CONCURRENCY, combos.length) }, drain));
+  clearTimeout(expire);
   reranked.sort((left, right) => right.finalScore - left.finalScore);
   // A look nobody checked shouldn't outrank one that was, so its score is capped.
   const ceiling = reranked.at(-1)?.finalScore ?? 100;

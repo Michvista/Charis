@@ -204,7 +204,7 @@ export default function AdvisorPage() {
       const res = await completeStyleAdvisor(session.accessToken, {
         occasion_description: occasion.trim(),
         occasion_formality: matchingOccasion?.formalityLevel ?? 3,
-        current_item_descriptions: itemDescriptions.length > 0 ? itemDescriptions : undefined,
+        current_item_descriptions: itemDescriptions,
         occasion_id: matchingOccasion?.id,
       });
 
@@ -223,9 +223,6 @@ export default function AdvisorPage() {
         toastError('No Suggestions Returned', 'The Style Advisor returned an empty response. Try rephrasing your occasion.');
       }
     } catch (err) {
-      localStorage.removeItem(advisorCacheKey());
-      setSuggestions([]);
-      setSummary('');
       toastError('Advisor Failed', err instanceof Error ? err.message : 'Style Advisor API returned an error.');
     } finally {
       setRefreshing(false);
@@ -330,7 +327,7 @@ export default function AdvisorPage() {
             />
             <button
               onClick={() => consultAdvisor('ask')}
-              disabled={asking || refreshing}
+              disabled={asking || refreshing || loadingContext}
               className="px-4 py-2 bg-[#fbf2ed] text-[#380208] rounded-lg text-xs font-semibold uppercase tracking-wider hover:bg-[#380208] hover:text-white transition-all disabled:opacity-50"
             >
               {asking ? <HugeiconsIcon icon={Loading01Icon} size={14} className="animate-spin" /> : 'Ask AI →'}

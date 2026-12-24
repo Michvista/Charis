@@ -13,6 +13,7 @@ from . import ingestion
 from .json_utils import extract_json_array, extract_json_object
 from .models import ShoppingSuggestion, StyleKnowledgeChunk
 from .retriever import retrieve_relevant_chunks
+from .serializers import StyleCompleteSerializer
 from .services import StyleAdvisorInput, StyleAdvisorService
 
 User = get_user_model()
@@ -243,3 +244,10 @@ class ModelFallbackTests(SimpleTestCase):
         client = self.gemini(ValueError("bad request"))
         with self.assertRaises(ValueError):
             gemini_client._generate(client, "gemini-3.5-flash-lite", contents="x")
+
+
+class AdviceRequestTests(TestCase):
+    def test_advice_can_be_asked_for_with_an_empty_wardrobe(self):
+        serializer = StyleCompleteSerializer(data={"occasion_description": "Picnic", "occasion_formality": 1})
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertEqual(serializer.validated_data["current_item_descriptions"], [])

@@ -70,6 +70,8 @@ class StyleCompleteSerializer(serializers.Serializer):
     current_item_descriptions = serializers.ListField(
         child=serializers.CharField(max_length=300),
         allow_empty=True,
+        required=False,
+        default=list,
         max_length=100,
     )
     occasion_id = serializers.UUIDField(required=False, allow_null=True)

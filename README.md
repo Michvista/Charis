@@ -261,6 +261,9 @@ cd styling-service && npm test
 cd job-worker && npm test
 ```
 
+`node scripts/judge-check.mjs` opens the live demo and checks that every page is filled, working and quick.
+It never starts a try-on, so it's free to run.
+
 ---
 
 ## Environment variables

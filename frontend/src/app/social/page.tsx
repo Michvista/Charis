@@ -560,7 +560,7 @@ export default function SocialPage() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-bold tracking-wider text-[#1e1b18] truncate">{u.userName}</p>
-                          <p className="text-[10px] text-[#867272]">{shares.filter((s) => s.user === u.userId).length} posts</p>
+                          <p className="text-[10px] text-[#867272]">Posts: {shares.filter((s) => s.user === u.userId).length}</p>
                         </div>
                         <button
                           onClick={() => handleSendFriendRequest(u.userId, u.userName)}

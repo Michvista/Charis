@@ -42,7 +42,7 @@ async function visit(path, limitSeconds, expected, act) {
   });
   if (act) await act(page);
   if (shots) {
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(4000);
     await page.screenshot({ path: `${shots}/${path.slice(1) || 'home'}.png`, fullPage: true });
   }
   await page.close();
@@ -84,6 +84,17 @@ await Promise.all([
     })),
   visit('/fitting-room', 8, ['White cotton shirt and black wide-leg trousers']),
 ]);
+
+// On a phone, nothing should spill off the side.
+await start.setViewportSize({ width: 390, height: 844 });
+for (const path of ['/', '/wardrobe', '/outfits', '/analytics', '/trips', '/social', '/advisor', '/styling', '/fitting-room']) {
+  await start.goto(site + path);
+  await start.getByText("You're in a demo").waitFor();
+  await start.waitForTimeout(1000);
+  const spill = await start.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (spill > 1) problems.push(`${path}: ${spill}px too wide on a phone`);
+}
+console.log('ok          phone layout measured');
 
 await browser.close();
 console.log(problems.length ? `\n${problems.length} problem(s):\n- ${problems.join('\n- ')}` : '\nNo problems.');

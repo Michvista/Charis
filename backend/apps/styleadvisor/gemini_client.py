@@ -11,6 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+# Quotas and outages are per model, so a second one keeps things working.
+FALLBACK_MODEL = "gemini-3.5-flash-lite"
+
+
 @dataclass
 class GeminiTextResult:
     text: str
@@ -40,6 +44,16 @@ def _quick_thinking():
     return types.ThinkingConfig(thinking_level="low")
 
 
+def _generate(client, model_name: str, **request):
+    """Ask ``model_name``, or the fallback when it is over quota or overloaded."""
+    try:
+        return client.models.generate_content(model=model_name, **request)
+    except Exception as exc:
+        if getattr(exc, "code", None) not in (429, 503) or model_name == FALLBACK_MODEL:
+            raise
+        return client.models.generate_content(model=FALLBACK_MODEL, **request)
+
+
 def _extract_candidate_text(response: object) -> str:
     if hasattr(response, "text"):
         text = getattr(response, "text", "") or ""
@@ -61,8 +75,8 @@ def generate_gemini_text(model_name: str, prompt: str) -> str:
     client = get_genai_client()
     if client is not None:
         try:
-            response = client.models.generate_content(
-                model=model_name, contents=prompt, config={"thinking_config": _quick_thinking()}
+            response = _generate(
+                client, model_name, contents=prompt, config={"thinking_config": _quick_thinking()}
             )
             text = _extract_candidate_text(response)
             if text:
@@ -246,8 +260,9 @@ def generate_gemini_text_with_file_search(
 
     from google.genai import types  # type: ignore
 
-    response = client.models.generate_content(
-        model=model_name,
+    response = _generate(
+        client,
+        model_name,
         contents=prompt,
         config=types.GenerateContentConfig(
             thinking_config=_quick_thinking(),

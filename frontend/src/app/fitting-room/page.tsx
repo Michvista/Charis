@@ -38,6 +38,8 @@ import {
   toDataUrl,
   type MyPhoto,
 } from '@/lib/fitting-room';
+import { DEMO_LOOK } from '@/lib/demo';
+import { sized } from '@/lib/images';
 import type { WardrobeItem } from '@/lib/types';
 
 const SHOP_ID = 'shop';
@@ -231,7 +233,23 @@ export default function FittingRoomPage() {
             {/* Stage */}
             <section aria-label="Your look" className="flex flex-col gap-4 lg:sticky lg:top-6">
               {!photo && !look ? (
-                <PhotoStep onPhoto={addPhoto} />
+                <>
+                  {session?.user.is_demo && (
+                    <figure className="flex gap-4 items-center bg-white rounded-2xl border border-[#d9c1c0] p-4">
+                      <img
+                        src={sized(DEMO_LOOK.image_url, 640)}
+                        alt={`AI-generated try-on: ${DEMO_LOOK.pieces}`}
+                        className="w-[46%] aspect-[3/4] object-cover rounded-xl bg-[#f5ece7] shrink-0"
+                      />
+                      <figcaption className="flex flex-col gap-2 text-sm text-[#544342] leading-relaxed">
+                        <span className="serif text-xl font-bold text-[#1e1b18] leading-snug">Two flat photos, one finished look</span>
+                        <span>{DEMO_LOOK.pieces}, both from this wardrobe.</span>
+                        <span className="text-xs">AI-generated try-on</span>
+                      </figcaption>
+                    </figure>
+                  )}
+                  <PhotoStep onPhoto={addPhoto} />
+                </>
               ) : image && look ? (
                 <div className={running ? 'opacity-90' : ''}>
                   <BeforeAfter before={running ? undefined : photo?.preview} after={image} alt={altText(look)} label={look.ai_label} />

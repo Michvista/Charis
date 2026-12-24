@@ -1,6 +1,8 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 
 const GEMINI_MODEL = "gemini-3.6-flash";
+// Quotas and outages are per model, so a second one keeps things working.
+const GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_TIMEOUT_MS = 40_000;
 const GEMINI_PROMPT_SUFFIX = " Return ONLY valid JSON with no markdown.";
 
@@ -140,11 +142,12 @@ async function generateContentWithRetry(
   parts: Array<{ text: string } | GeminiImagePart>,
 ): Promise<string> {
   const MAX_ATTEMPTS = 3;
+  let model = GEMINI_MODEL;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     try {
       const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
+        model,
         contents: [
           {
             role: "user",
@@ -175,6 +178,11 @@ async function generateContentWithRetry(
           /fetch failed|ECONNRESET|ETIMEDOUT/i.test(err.message));
 
       if (isTransient && attempt < MAX_ATTEMPTS) {
+        if (model !== GEMINI_FALLBACK_MODEL && (err?.status === 429 || err?.status === 503)) {
+          console.warn(`[gemini] ${model} answered ${err.status}, trying ${GEMINI_FALLBACK_MODEL}`);
+          model = GEMINI_FALLBACK_MODEL;
+          continue;
+        }
         const delayMs = 1500 * attempt; // 1.5s, 3s backoff
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         continue;
@@ -213,7 +221,8 @@ export async function callGeminiVision(prompt: string, imageUrls: string[]): Pro
 
   const parts: Array<{ text: string } | GeminiImagePart> = [
     { text: `${prompt}${GEMINI_PROMPT_SUFFIX}` },
-    ...imageParts,
+    // Say so when a photo is missing, or the numbers of the later ones would shift.
+    ...rawParts.map((part, index) => part ?? { text: `(Photo ${index + 1} is unavailable.)` }),
   ];
 
   return generateContentWithRetry(parts);

@@ -7,3 +7,9 @@ export const DEMO_SHOP_ITEM = {
   formality_level: 2,
   price: 89,
 };
+
+/** A finished look, shown with the consent of the person in it. */
+export const DEMO_LOOK = {
+  image_url: 'https://res.cloudinary.com/drrrhwjkk/image/upload/v1798111956/charis/wardrobe/wjvybk9ptksx8ndqdpj0.jpg',
+  pieces: 'White cotton shirt and black wide-leg trousers',
+};

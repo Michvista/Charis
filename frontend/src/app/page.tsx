@@ -192,10 +192,10 @@ export default function HomePage() {
           <div className="flex flex-col gap-6">
             <div className="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-[#867272]">
               <span className="w-6 h-px bg-[#d9c1c0]" />
-              Wear what you already own
+              Your wardrobe, curated
             </div>
             <h1 className="serif text-5xl md:text-7xl font-bold leading-[1.08] text-[#1e1b18] tracking-tight">
-              Your Wardrobe,<br />Curated.
+              Know before<br /><em className="font-normal">you buy.</em>
             </h1>
             <p className="text-base md:text-lg leading-relaxed text-[#544342] max-w-lg">
               Charis builds outfits from clothes you have, shows them on you,

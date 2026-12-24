@@ -79,7 +79,7 @@ export async function POST(req: Request) {
   const celsius = typeof body?.celsius === 'number' ? Math.round(body.celsius) : null;
   const wardrobe = cleanWardrobe(body?.wardrobe);
   const situation = [
-    celsius !== null && `It is ${celsius}°C`,
+    celsius !== null ? `It is ${celsius}°C` : 'The weather is unknown, so do not mention it',
     text(body?.condition) && `weather: ${text(body.condition)}`,
     text(body?.season) && `season: ${text(body.season)}`,
     text(body?.localTime) && `local time: ${text(body.localTime)}`,
